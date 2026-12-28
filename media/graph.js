@@ -2,7 +2,7 @@ import { el } from './dom.js';
 import { LOOKS, HEADING_HEIGHT, renderRow, renderHeading, graphWidth } from './rows.js';
 import { place } from './place.js';
 import { dayHeadings } from './days.js';
-import { copiesByCommit } from './labels.js';
+import { copiesByCommit, labelsOf } from './labels.js';
 import { icon } from './icons.js';
 import { toolbar } from './toolbar.js';
 import { buttonTip, menuTip } from './texts.js';
@@ -304,7 +304,8 @@ function select(wanted) {
 function scrollToRow(index) {
   const top = view.place.top(index);
   const height = LOOKS[view.look];
-  if (top < list.scrollTop) list.scrollTop = top - (view.headings?.[index] ? HEADING_HEIGHT : 0);
+  const withHeading = top - (view.headings?.[index] ? HEADING_HEIGHT : 0);
+  if (withHeading < list.scrollTop) list.scrollTop = withHeading;
   else if (top + height > list.scrollTop + list.clientHeight) list.scrollTop = top + height - list.clientHeight;
 }
 
@@ -317,6 +318,12 @@ function fillDetails(children) {
   if (index !== undefined) scrollToRow(index);
 }
 
+/** What the title of the panel needs to know about a commit. */
+const knownAbout = (sha) => ({
+  close: closeDetails, copy, copies: view.copiesBySha.get(sha) ?? [],
+  name: labelsOf(view.refsBySha.get(sha) ?? []).find((ref) => ref.kind !== 'tag')?.name ?? '',
+});
+
 /** Show a commit read before at once. Otherwise ask Git, and say so when it takes a moment. */
 function showOrAsk(row) {
   clearTimeout(pendingTimer);
@@ -328,7 +335,7 @@ function showOrAsk(row) {
   askDetails('details', { sha: row.sha });
   pendingTimer = setTimeout(() => {
     closeFile();
-    fillDetails(renderPending(row, { close: closeDetails, diffPane }));
+    fillDetails(renderPending(row, { ...knownAbout(row.sha), diffPane }));
   }, PENDING_DELAY_MS);
 }
 
@@ -366,7 +373,7 @@ function showDetails(data) {
   const scrolled = opened ? details.querySelector('.files')?.scrollTop ?? 0 : 0;
   if (!opened) closeFile();
   fillDetails(renderDetails(data, {
-    close: closeDetails, copy, select, filesAs, diffPane,
+    ...knownAbout(data.sha), select, filesAs, diffPane,
     setFilesAs: (mode) => {
       filesAs = mode;
       send('filesAs', { mode });

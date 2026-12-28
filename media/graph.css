@@ -10,6 +10,7 @@ html, body, #app { height: 100%; margin: 0; padding: 0; }
 body { font: var(--text) var(--font); color: var(--ink); background: var(--page); }
 #app { display: flex; flex-direction: column; }
 .quiet { color: var(--quiet); }
+.other { color: var(--other); }
 :focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 
 button, select, input { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: var(--corner-m); background: transparent; padding: 0 var(--space-2); min-height: var(--control); }
@@ -60,15 +61,16 @@ section { flex: 1; position: relative; display: flex; flex-direction: column; mi
 .canvas .row:hover { background: var(--hover); }
 .canvas .row.selected, .canvas .row.base { background: var(--chosen); box-shadow: inset 0 0 0 1px var(--chosen-edge); }
 .list:focus .row.selected { background: var(--chosen-active); color: var(--chosen-active-ink); }
-.list:focus .row.selected .quiet { color: inherit; }
+.list:focus .row.selected :is(.quiet, .other) { color: inherit; }
 .row.dimmed > :not(.graph) { opacity: .4; }
 .day { position: absolute; left: 0; right: 0; height: var(--row); display: flex; align-items: center; padding: 0 var(--space-3); font-weight: var(--bold); background: var(--band); }
 
 .graph { flex: none; width: var(--graph-width); height: 100%; overflow: hidden; }
 .graph svg { display: block; }
 .line { flex: 1; display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.subject { flex: 0 4 auto; min-width: 60px; overflow: hidden; text-overflow: ellipsis; }
-.labels { flex: 0 1 auto; display: flex; gap: 6px; min-width: 0; overflow: hidden; }
+/* A long message gives way first, but labels never take more than 60% of the line. */
+.subject { flex: 0 1000 auto; min-width: 60px; overflow: hidden; text-overflow: ellipsis; }
+.labels { flex: 0 1 auto; display: flex; gap: 6px; min-width: 0; max-width: 60%; overflow: hidden; }
 .copies-mark { flex: none; padding: 0 6px; border: 1px solid; border-radius: var(--round); font-size: var(--text-s); line-height: 1.35; }
 .author { flex: none; display: flex; align-items: center; gap: var(--space-2); width: 130px; }
 .author-name { overflow: hidden; text-overflow: ellipsis; }
@@ -91,10 +93,10 @@ section { flex: 1; position: relative; display: flex; flex-direction: column; mi
 .pill .icon-drawing { width: 12px; height: 12px; }
 .pill-name { overflow: hidden; text-overflow: ellipsis; }
 .pill.dashed { border: 1px dashed var(--grey-line); background: none; }
-.pill.current { flex-shrink: 0; background: var(--own-fill); color: var(--own-ink); border-color: var(--own); font-weight: var(--bold); }
+.pill.current { flex-shrink: .2; background: var(--own-fill); color: var(--own-ink); border-color: var(--own); font-weight: var(--bold); }
 .pill.own-remote { border-color: var(--own); background: none; }
 
-.avatar { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--round); font-size: var(--text-avatar); font-weight: var(--bold); color: var(--avatar-ink); background: hsl(var(--hue) 45% 36%); }
+.avatar { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--round); font-size: var(--text-avatar); font-weight: var(--bold); color: var(--avatar-ink); background: hsl(var(--hue) 45% 33%); }
 .timeline .avatar { width: 28px; height: 28px; font-size: var(--text-avatar-l); }
 .avatar.empty { background: none; border: 1px dashed var(--grey-line); }
 
@@ -103,10 +105,11 @@ aside { position: relative; flex: none; height: clamp(160px, var(--details-heigh
 .resize:hover, .resize:active { background: linear-gradient(var(--sash), var(--sash)) center / 100% 2px no-repeat; }
 .details-body { flex: 1; min-height: 0; display: flex; }
 .details-body > * + * { border-left: 1px solid var(--line); }
-aside header { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
-aside header button { border-color: transparent; }
-aside h2 { flex: 1; margin: 0; font-size: var(--text-l); }
-aside h3 { margin: 16px 0 6px; font-size: 1em; }
+aside header { display: flex; align-items: center; gap: var(--space-2); min-height: var(--panel-head); padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--line); white-space: nowrap; }
+aside h2 { flex: 0 1 auto; margin: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-l); }
+.file-count { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.commit-id-button, .copies { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.copies .icon-drawing { transform: rotate(90deg); }
 aside p { margin: 8px 0; overflow-wrap: anywhere; }
 aside pre { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; color: var(--quiet); }
 .full-subject { font-weight: var(--bold); }
@@ -114,21 +117,24 @@ aside pre { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; font:
 .link { border: 0; color: var(--link); padding: 0 4px; min-height: 24px; }
 aside ul { list-style: none; margin: 0; padding: 0; }
 aside .files { flex: 1; min-height: 0; overflow: auto; }
-aside > header, .files-head { flex: none; }
-.files-head { display: flex; align-items: center; gap: 4px; min-height: 30px; margin: 4px 0; }
+aside > header { flex: none; }
+.files-head { flex: none; display: flex; align-items: center; gap: 4px; min-height: 30px; margin: 4px 0; }
 .files-head h3 { flex: 1; margin: 0; }
 .view-as { border-color: transparent; }
+/* The row height of VS Code's own trees, such as Repositories beside the comparison. */
+.files { line-height: var(--row-tree); }
+.files :is(summary, .file) { height: var(--row-tree); min-height: 0; padding: 0 var(--space-1); border-radius: var(--corner-s); }
 .files ul { padding-left: 14px; }
-.files summary { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1); cursor: pointer; list-style: none; white-space: nowrap; }
+.files summary { display: flex; align-items: center; gap: var(--space-1); cursor: pointer; list-style: none; white-space: nowrap; }
 .files summary .name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .files summary .icon-drawing { flex: none; }
 .files details[open] > summary .icon-drawing { transform: rotate(90deg); }
 .commit-info { flex: 0 1 280px; min-width: 180px; display: flex; flex-direction: column; padding: 10px 12px; }
-.file-pane { flex: 0 1 320px; min-width: 200px; display: flex; flex-direction: column; padding: 0 8px; }
+.file-pane { flex: 0 1 320px; min-width: 200px; display: flex; flex-direction: column; padding: var(--space-2); }
 .commit-info > p { flex: none; margin: 6px 0 0; }
 .message-box { flex: 1; min-height: 0; overflow: auto; }
 .message-box > :first-child { margin-top: 0; }
-.file { display: flex; gap: 6px; align-items: baseline; width: 100%; border: 0; text-align: left; white-space: nowrap; }
+.file { display: flex; gap: 6px; align-items: center; width: 100%; border: 0; text-align: left; white-space: nowrap; }
 .file .name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .file .folder { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; color: var(--quiet); font-size: var(--text-s); }
 .file[aria-current="true"] { background: var(--chosen); }
@@ -163,15 +169,11 @@ aside > header, .files-head { flex: none; }
 .compare-page .files-head h3 { font-size: 1em; font-weight: 400; }
 .compare-page ul { list-style: none; margin: 0; padding-left: 0; }
 .compare-page .files { flex: 1; min-height: 0; overflow: auto; }
-.compare-page .files ul { padding-left: 14px; }
-/* 22px is the row height of VS Code's own trees, such as Repositories below this list. */
-.compare-page .files { line-height: 22px; }
-.compare-page .files :is(summary, .file) { box-sizing: border-box; height: 22px; min-height: 0; padding: 0 4px; }
 
 .drop-panel { position: fixed; z-index: 9; top: 60px; right: 16px; bottom: 16px; width: 300px; overflow: auto; padding: 12px; border: 1px solid var(--surface-edge); border-radius: var(--corner-l); background: var(--surface); box-shadow: var(--shadow); }
 .drop-panel strong { display: block; }
 .drop-panel p { margin: 4px 0 12px; }
-.drop-target { display: flex; align-items: center; gap: 8px; height: var(--drop-row); padding: 0 10px; margin-bottom: 4px; border-radius: var(--corner-s); border: 1px dashed var(--line); }
+.drop-target { display: flex; align-items: center; gap: 8px; height: var(--drop-row); padding: 0 10px; margin-bottom: 4px; border-radius: var(--corner-s); border: 1px dashed var(--grey-line); }
 .drop-target > * { pointer-events: none; }
 .drop-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drop-target.has-it { border-color: transparent; opacity: .5; }
@@ -189,8 +191,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; text-align: cent
 .menu { position: fixed; z-index: 10; display: flex; flex-direction: column; min-width: 200px; max-width: 380px; max-height: calc(100vh - 8px); overflow: auto; padding: var(--space-1); border: 1px solid var(--menu-edge); border-radius: var(--corner-l); background: var(--menu); color: var(--menu-ink); box-shadow: var(--shadow); }
 .menu button { display: flex; align-items: center; gap: var(--space-2); border: 0; border-radius: var(--corner-s); text-align: left; white-space: nowrap; flex: none; }
 .menu-label { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
-.menu-label.commit-id { display: flex; align-items: baseline; gap: var(--space-2); }
-.code-text { flex: none; }
+.menu-label.code-text { flex: none; }
 .menu-detail { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .menu-check { flex: none; width: 16px; height: 16px; }
 .menu-heading { margin: 0; padding: var(--space-1) var(--space-2); }

@@ -1,6 +1,7 @@
 import { el, ago, fullDate, writtenOn, shortSha, avatar } from './dom.js';
 import { fileTree, countFiles } from './files.js';
 import { icon } from './icons.js';
+import { toggleMenu } from './menu.js';
 import { buttonTip } from './texts.js';
 
 const STATUS = { A: 'Added', M: 'Modified', D: 'Deleted', R: 'Renamed', C: 'Copied', T: 'Type changed', U: 'Conflict' };
@@ -55,36 +56,50 @@ function commitInfo(details, select) {
       ...details.parents.map((sha) => el('button', { class: 'link', onclick: () => select(sha) }, shortSha(sha)))));
 }
 
+/** A list of every commit with the same work. Each one copies its full ID. */
+function copiesButton(sha, { copies, name, copy }) {
+  const all = [{ sha, name }, ...copies];
+  const button = el('button', {
+    class: 'copies', 'aria-haspopup': 'menu', tip: buttonTip('copies'),
+    onclick: () => toggleMenu(button, [
+      { heading: `Same work, stored as ${all.length} commits` },
+      ...all.map((one) => ({ label: shortSha(one.sha), isCode: true, detail: one.name, icon: 'copy', tip: buttonTip('copyId'), run: () => copy(one.sha) })),
+    ]),
+  }, `+${copies.length} ${copies.length === 1 ? 'copy' : 'copies'}`, icon('chevron'));
+  return button;
+}
+
+/** known: { copies, name, copy, close }, where name is the branch of the shown commit. */
+function panelHead({ sha, base, compared }, known, ...rest) {
+  const title = compared ? `Compare ${shortSha(base)} → ${shortSha(sha)}` : sha === 'WIP' ? 'Uncommitted changes' : 'Commit';
+  const isCommit = title === 'Commit';
+  return el('header', {}, el('h2', {}, title),
+    isCommit && el('button', { class: 'commit-id-button', 'aria-label': `Copy the commit ID ${shortSha(sha)}`, tip: buttonTip('copyId'), onclick: () => known.copy(sha) },
+      el('span', { class: 'code-text' }, shortSha(sha)), icon('copy')),
+    isCommit && known.copies.length > 0 && copiesButton(sha, known),
+    ...rest,
+    el('button', { class: 'icon', 'aria-label': 'Close details', tip: buttonTip('close'), onclick: known.close }, icon('close')));
+}
+
 /** Shown while Git reads the files of a commit. */
-export function renderPending(row, { close, diffPane }) {
+export function renderPending(row, { diffPane, ...known }) {
   return [
-    el('header', {}, el('h2', {}, row.sha === 'WIP' ? 'Uncommitted changes' : shortSha(row.sha)),
-      el('button', { class: 'icon', 'aria-label': 'Close details', tip: buttonTip('close'), onclick: close }, icon('close'))),
+    panelHead(row, known, el('span', { class: 'file-count quiet', role: 'status' }, 'Loading files…')),
     el('div', { class: 'details-body' },
       row.sha !== 'WIP' && el('div', { class: 'commit-info' }, el('div', { class: 'message-box' }, el('p', { class: 'full-subject' }, row.subject))),
-      el('div', { class: 'file-pane' }, el('div', { class: 'files-head' }, el('h3', { class: 'quiet', role: 'status' }, 'Loading files…'))),
+      el('div', { class: 'file-pane' }),
       diffPane),
   ];
 }
 
 /** The message, the files, and the changes of the open file, side by side. */
-export function renderDetails(details, { close, copy, select, openFile, fileMenu, filesAs, setFilesAs, diffPane }) {
-  const isCommit = details.sha !== 'WIP' && !details.compared;
-  const title = details.compared
-    ? `Compare ${shortSha(details.base)} → ${shortSha(details.sha)}`
-    : isCommit ? shortSha(details.sha) : 'Uncommitted changes';
-  const actions = { openFile, fileMenu };
+export function renderDetails(details, { select, openFile, fileMenu, filesAs, setFilesAs, diffPane, ...known }) {
+  const count = details.files.length;
   return [
-    el('header', {}, el('h2', {}, title),
-      isCommit && el('button', { onclick: () => copy(details.sha) }, 'Copy ID'),
-      el('button', { class: 'icon', 'aria-label': 'Close details', tip: buttonTip('close'), onclick: close }, icon('close'))),
+    panelHead(details, known, el('span', { class: 'file-count quiet' }, `${count} ${count === 1 ? 'file' : 'files'} changed`), viewAsButton(filesAs, setFilesAs)),
     el('div', { class: 'details-body' },
-      isCommit && commitInfo(details, select),
-      el('div', { class: 'file-pane' },
-        el('div', { class: 'files-head' },
-          el('h3', {}, `${details.files.length} changed ${details.files.length === 1 ? 'file' : 'files'}`),
-          viewAsButton(filesAs, setFilesAs)),
-        el('ul', { class: 'files' }, ...fileRows(details.files, details, actions, filesAs))),
+      details.sha !== 'WIP' && !details.compared && commitInfo(details, select),
+      el('div', { class: 'file-pane' }, el('ul', { class: 'files' }, ...fileRows(details.files, details, { openFile, fileMenu }, filesAs))),
       diffPane),
   ];
 }
