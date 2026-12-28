@@ -2,7 +2,8 @@
 const { execFile } = require('node:child_process');
 const path = require('node:path');
 const { layout } = require('./lanes');
-const { findCopies } = require('./copies');
+const { findCopies, nameCopies } = require('./copies');
+const { markOwn, markAll } = require('./own');
 const { parseDiff } = require('./diff');
 
 const WIP = 'WIP';
@@ -96,12 +97,14 @@ async function getWorkingFiles(repo) {
 const nameOf = (ref) => (ref.kind === 'remote' ? ref.name.slice(ref.name.indexOf('/') + 1) : ref.name);
 
 /**
- * The commit a branch was created from, or null when there is none to show (a main branch, a tag).
+ * fork: the commit a branch was created from, or null when there is none to show (a main branch, a tag).
+ * isEmpty: the branch has no commits of its own, because its newest commit is also on a main branch.
  * Git does not store this. The branch's own log knows it for branches made on this computer.
  * Otherwise take the nearest commit shared with a main branch.
  */
 async function findFork(repo, branch, refs) {
-  if (!branch || branch.kind === 'tag' || MAIN_BRANCHES.has(nameOf(branch))) return null;
+  const nothing = { fork: null, isEmpty: false };
+  if (!branch || branch.kind === 'tag' || MAIN_BRANCHES.has(nameOf(branch))) return nothing;
   // First parents only: merging stage into the branch, or the branch into stage, does not move the start.
   const chain = async (full) => (await run(repo, ['rev-list', '--first-parent', full, '--'])).split('\n').filter(Boolean);
   const own = new Map((await chain(branch.full)).map((sha, i) => [sha, i]));
@@ -110,13 +113,13 @@ async function findFork(repo, branch, refs) {
     const log = await run(repo, ['reflog', 'show', '--format=%H%x1f%gs', branch.full, '--']);
     const [sha, note = ''] = log.trim().split('\n').at(-1).split('\x1f');
     const copiedFromRemote = note.endsWith(`/${branch.name}`); // starts at the remote branch's tip, not at its start
-    if (note.startsWith('branch: Created from') && !copiedFromRemote && own.get(sha) > 0) return sha;
+    if (note.startsWith('branch: Created from') && !copiedFromRemote && own.get(sha) > 0) return { fork: sha, isEmpty: false };
   }
   const mains = refs.filter((ref) => ref.kind !== 'tag' && MAIN_BRANCHES.has(nameOf(ref)));
   const shared = (await Promise.all(mains.map((ref) => chain(ref.full))))
-    .map((shas) => shas.find((sha) => own.has(sha)))
-    .filter((sha) => own.get(sha) > 0);
-  return shared.sort((x, y) => own.get(x) - own.get(y))[0] ?? null;
+    .map((shas) => shas.find((sha) => own.has(sha)));
+  const [fork] = shared.filter((sha) => own.get(sha) > 0).sort((x, y) => own.get(x) - own.get(y));
+  return fork ? { fork, isEmpty: false } : { ...nothing, isEmpty: shared.includes(branch.sha) };
 }
 
 /** Commits that "git pull" merged in from the same branch on the remote. They belong to the branch too. */
@@ -131,6 +134,14 @@ async function pulledTips(repo, ref, fork) {
 
 const starts = new Map();
 
+/** The start of a branch only moves when the branch or a main branch does, so remember it. */
+async function branchStart(repo, ref, refs) {
+  const mains = refs.filter((r) => r.kind !== 'tag' && MAIN_BRANCHES.has(nameOf(r)));
+  const key = JSON.stringify([repo, ref?.full, ref?.sha, mains.map((r) => r.sha)]);
+  if (!starts.has(key)) starts.set(key, await findFork(repo, ref, refs));
+  return starts.get(key);
+}
+
 /** Turn the branch filter into revision arguments. Unknown refs are rejected. */
 async function revisions(repo, filter, refs, head, stashes) {
   const headArg = head.sha ? ['HEAD'] : [];
@@ -140,17 +151,12 @@ async function revisions(repo, filter, refs, head, stashes) {
   const ref = refs.find((r) => (filter === 'current' ? r.current : r.full === filter));
   if (!ref && filter !== 'current') throw new Error('That branch no longer exists.');
   const revs = ref ? [ref.full] : headArg;
-  // The start of a branch only moves when the branch or a main branch does, so remember it.
-  const mains = refs.filter((r) => r.kind !== 'tag' && MAIN_BRANCHES.has(nameOf(r)));
-  const key = JSON.stringify([repo, ref?.full, ref?.sha, mains.map((r) => r.sha)]);
-  if (!starts.has(key)) {
-    const found = await findFork(repo, ref, refs);
-    starts.set(key, { fork: found, pulled: found ? await pulledTips(repo, ref, found) : [] });
-  }
-  const { fork, pulled } = starts.get(key);
+  const start = await branchStart(repo, ref, refs);
+  const { fork } = start;
   if (!fork) return { revs, fork };
+  start.pulled ??= await pulledTips(repo, ref, fork);
   // "fork^!" keeps the fork commit itself and leaves out everything before it.
-  return { revs: ['--first-parent', ...revs, ...pulled, `${fork}^!`], fork };
+  return { revs: ['--first-parent', ...revs, ...start.pulled, `${fork}^!`], fork };
 }
 
 function parseLog(out) {
@@ -173,6 +179,15 @@ function findMain(commits, refs) {
     return commits[Math.min(...rows)].sha;
   }
   return undefined;
+}
+
+/** Which line gets the color: the branch you are on, or the one branch that is shown. */
+async function ownLine(repo, { filter, head, refs, first, copies }) {
+  const shownOf = (sha) => copies.get(sha) ?? sha;
+  const alone = refs.find((ref) => ref.full === filter && !ref.current);
+  if (alone) return { from: shownOf(alone.sha) };
+  const { fork, isEmpty } = await branchStart(repo, refs.find((ref) => ref.current), refs);
+  return { from: first ?? shownOf(head.sha), until: shownOf(fork), only: isEmpty ? shownOf(head.sha) : null };
 }
 
 async function loadGraph(repo, { filter: wanted = 'all', limit = 1000, hideMerges = false } = {}) {
@@ -219,9 +234,11 @@ async function loadGraph(repo, { filter: wanted = 'all', limit = 1000, hideMerge
   const copies = fork ? new Map() : findCopies(commits, [first, main].filter(Boolean), named);
   const shown = commits.filter((commit) => !copies.has(commit.sha));
   const lines = layout(shown, fork ? undefined : first ?? main);
+  const rows = shown.map(({ tree, ...commit }, i) => ({ ...commit, ...lines[i] }));
   return {
-    head, refs, filter, fork, copies: Object.fromEntries(copies), hasMore: raw.length > limit,
-    rows: shown.map(({ tree, ...commit }, i) => ({ ...commit, ...lines[i] })),
+    head, filter, fork, copies: Object.fromEntries(copies), copyNames: Object.fromEntries(nameCopies(copies, commits, refs)), hasMore: raw.length > limit,
+    refs: refs.map((ref) => ({ ...ref, isMain: ref.kind !== 'tag' && MAIN_BRANCHES.has(nameOf(ref)) })),
+    rows: fork ? markAll(rows) : markOwn(rows, await ownLine(repo, { filter, head, refs, first, copies })),
   };
 }
 

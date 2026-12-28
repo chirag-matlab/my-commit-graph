@@ -45,4 +45,24 @@ function findCopies(commits, lines, named) {
   }
 }
 
-module.exports = { findCopies };
+/**
+ * Name the branch each copy is on. Everything above a copy is a copy too, so only branches that end in one matter.
+ * A local name wins over a remote one, and then the branch whose newest commit is nearest.
+ */
+function nameCopies(copies, commits, refs) {
+  const bySha = new Map(commits.map((commit) => [commit.sha, commit]));
+  const found = new Map();
+  for (const ref of refs) {
+    if (ref.kind === 'tag') continue;
+    const isRemote = ref.kind === 'remote' ? 1 : 0;
+    let distance = 0;
+    for (let { sha } = ref; copies.has(sha); [sha] = bySha.get(sha).parents) {
+      const best = found.get(sha);
+      if (!best || isRemote - best.isRemote < 0 || (isRemote === best.isRemote && distance < best.distance)) found.set(sha, { name: ref.name, isRemote, distance });
+      distance++;
+    }
+  }
+  return new Map([...found].map(([sha, { name }]) => [sha, name]));
+}
+
+module.exports = { findCopies, nameCopies };
