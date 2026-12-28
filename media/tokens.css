@@ -39,7 +39,7 @@
   --error: var(--vscode-errorForeground);
   --busy-bar: var(--vscode-progressBar-background, #0e70c0);
   --sash: var(--vscode-sash-hoverBorder, var(--focus));
-  --line-numbers: var(--vscode-editorLineNumber-foreground, var(--quiet));
+  --line-numbers: color-mix(in srgb, var(--quiet) 70%, var(--ink)); /* the editor's own color is too faint on added and removed lines */
   --added: var(--vscode-gitDecoration-addedResourceForeground, #3fa35a);
   --deleted: var(--vscode-gitDecoration-deletedResourceForeground, #d0504f);
   --modified: var(--vscode-gitDecoration-modifiedResourceForeground, #b8902a);
@@ -52,6 +52,9 @@
   --shadow: 0 4px 16px #0006;
   --avatar-ink: #fff;
 
+  /* Code in a diff. The editor does not share its own code colors with pages like ours. */
+  --code-comment: #8bb87a; --code-string: #dba08a; --code-number: #b5cea8; --code-keyword: #7ab8ea; --code-call: #dcdcaa; --code-name: #9cdcfe;
+
   /* The branch you are on, and the lines of all others. */
   --own: #8391f0; --own-fill: #5563cf; --own-ink: #fff; --grey-line: #7f7f7f;
   --lane-0: #2f9e8f; --lane-1: #d9772b; --lane-2: #e0705f; --lane-3: #d25c87; --lane-4: #7a9e2f; --lane-5: #a876ce; --lane-6: #3b8fd1; --lane-7: #b8902a;
@@ -63,6 +66,7 @@ body.vscode-light {
   --own: #5563cf; --grey-line: #8a8a8a;
 }
 body.vscode-light, body.vscode-high-contrast-light {
+  --code-comment: #2f6b1f; --code-string: #a31515; --code-number: #07633f; --code-keyword: #0b3fc4; --code-call: #6b4a12; --code-name: #0a4a80;
   --lane-0: #23877a; --lane-1: #bd5f17; --lane-2: #c4503f; --lane-3: #b93f6c; --lane-4: #64841f; --lane-5: #8d52b5; --lane-6: #2a79b8; --lane-7: #977319;
 }
 body.vscode-high-contrast, body.vscode-high-contrast-light {

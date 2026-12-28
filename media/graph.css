@@ -94,6 +94,7 @@ section { flex: 1; position: relative; display: flex; flex-direction: column; mi
 .pill-name { overflow: hidden; text-overflow: ellipsis; }
 .pill.dashed { border: 1px dashed var(--grey-line); background: none; }
 .pill.current { flex-shrink: .2; background: var(--own-fill); color: var(--own-ink); border-color: var(--own); font-weight: var(--bold); }
+.pill.lit { border-color: var(--lane); }
 .pill.own-remote { border-color: var(--own); background: none; }
 
 .avatar { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--round); font-size: var(--text-avatar); font-weight: var(--bold); color: var(--avatar-ink); background: hsl(var(--hue) 45% 33%); }
@@ -159,6 +160,12 @@ aside > header { flex: none; }
 .line-number, .sign { flex: none; user-select: none; -webkit-user-select: none; }
 .line-number { width: 6ch; padding-right: 1ch; text-align: right; color: var(--line-numbers); }
 .sign { width: 2ch; text-align: center; }
+.code-comment { color: var(--code-comment); }
+.code-string { color: var(--code-string); }
+.code-number { color: var(--code-number); }
+.code-keyword { color: var(--code-keyword); }
+.code-call { color: var(--code-call); }
+.code-name { color: var(--code-name); }
 .code { white-space: pre; padding-right: 12px; tab-size: 4; }
 .diff-part { padding: 2px 12px; min-height: 1.5em; color: var(--quiet); background: var(--skipped-lines); white-space: pre; }
 

@@ -1,5 +1,5 @@
 import { el } from './dom.js';
-import { LOOKS, HEADING_HEIGHT, renderRow, renderHeading, graphWidth } from './rows.js';
+import { LOOKS, HEADING_HEIGHT, lineAt, renderRow, renderHeading, graphWidth } from './rows.js';
 import { place } from './place.js';
 import { dayHeadings } from './days.js';
 import { copiesByCommit } from './labels.js';
@@ -18,6 +18,7 @@ import { show } from './motion.js';
 const PAGE = 1000;
 const OVERSCAN = 12;
 const SEARCH_DELAY_MS = 250;
+const FIRST_FILE_DELAY_MS = 60; // holding an arrow key passes many commits, and only the last one needs its changes
 const PENDING_DELAY_MS = 120; // quick answers never show a loading state
 const MAX_CACHED_DETAILS = 300;
 const vscode = acquireVsCodeApi();
@@ -34,6 +35,7 @@ let nextDetails = null; // the newest details request that is waiting its turn
 let jumpTo = null;      // a commit to select once enough history is loaded
 let searchTimer;
 let pendingTimer;
+let firstFileTimer;
 let drawnRange;
 let filesAs = 'list';
 let openedFile = null;  // { key, path, from } of the file whose changes are shown
@@ -361,6 +363,8 @@ function continueJump() {
 
 function closeDetails() {
   clearTimeout(pendingTimer);
+  clearTimeout(firstFileTimer);
+  nextDetails = null;
   Object.assign(view, { selected: null, base: null });
   show(details, false);
   list.focus();
@@ -393,10 +397,17 @@ function showDetails(data) {
       { label: 'Open File in Editor Tab', tip: menuTip('openFile', 'Open File in Editor Tab'), run: () => { setBusy('openOnDisk', true); send('openOnDisk', { path: file.path }); } },
     ], event.currentTarget),
   }));
-  if (!opened) return;
+  if (!opened) return openFirstFile(data);
   details.querySelector('.files').scrollTop = scrolled;
   markOpenedFile();
   if (data.sha === 'WIP') showFile(data, opened); // it may have been edited since
+}
+
+/** The first one in the list the user sees, which depends on the list or folder view. */
+function openFirstFile(data) {
+  const path = details.querySelector('.file')?.dataset.path;
+  if (!path) return diffPane.replaceChildren(...renderNoDiff('No files changed.'));
+  firstFileTimer = setTimeout(() => showFile(data, data.files.find((file) => file.path === path)), FIRST_FILE_DELAY_MS);
 }
 
 // ---- the changes of one file ----
@@ -408,16 +419,18 @@ function openInTab({ base, sha }, file) {
 }
 
 function showFile(from, file) {
+  clearTimeout(firstFileTimer);
   openedFile = { key: keyOf(from), path: file.path, from };
   markOpenedFile();
   setBusy('diff', true);
   send('diff', { base: from.base, sha: from.sha, file, request: ++diffRequest });
 }
 
-function closeFile() {
+function closeFile(...message) {
+  clearTimeout(firstFileTimer);
   openedFile = null;
   diffRequest++; // an answer still on its way is no longer wanted
-  diffPane.replaceChildren(...renderNoDiff());
+  diffPane.replaceChildren(...message);
   markOpenedFile();
 }
 
@@ -495,13 +508,15 @@ letCommitsBeDragged(list, {
   drop: (sha, ref) => act('pickOnto', { sha, ref }),
 });
 list.addEventListener('scroll', () => draw({ onlyIfMoved: true }));
-function pointAtLine(row) {
-  const next = row && !row.own ? row.color : null;
+function pointAtLine(event) {
+  const row = event && rowAt(event);
+  const box = row && event.target.closest('.row').getBoundingClientRect();
+  const next = row ? lineAt(row, event.clientX - box.left, event.clientY - box.top, view.look) : null;
   if (next === litLine) return;
   litLine = next;
   lightLine();
 }
-list.addEventListener('pointermove', (event) => pointAtLine(rowAt(event)));
+list.addEventListener('pointermove', pointAtLine);
 list.addEventListener('pointerleave', () => pointAtLine(null));
 new ResizeObserver(() => draw()).observe(list);
 addEventListener('focus', () => draw());
@@ -518,6 +533,8 @@ list.addEventListener('click', (event) => {
     askDetails('compare', { base: older, sha: newer });
     return draw();
   }
+  // The second click of a double click must not close what the first one opened.
+  if (row.sha === view.selected && !view.base && !details.hidden) return event.detail > 1 ? undefined : closeDetails();
   select(row.sha);
 });
 list.addEventListener('contextmenu', (event) => {
@@ -561,7 +578,7 @@ function showError({ request: failed, message }) {
   say(message, true);
   if (failed === 'stats') statsBusy = false;
   else if (failed === 'search') setBusy('search', false);
-  else if (failed === 'diff') closeFile();
+  else if (failed === 'diff') closeFile(...renderNoDiff());
   else if (failed === 'details' || failed === 'compare') {
     if (!nextDetails) closeDetails(); // do not leave "Loading files…" on screen
     detailsAnswered();

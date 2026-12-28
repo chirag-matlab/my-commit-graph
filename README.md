@@ -16,7 +16,7 @@ Click **Graph** in the bottom bar, or run **Open My Commit Graph** from the Comm
 - **Choose a view:** Compact has one line for each commit. Timeline groups them by day, with two lines each. The button in the top bar, or `v`, changes the view.
 - **Find your branch at once:** only the branch you are on has color. Point at a grey line to follow it.
 - **Not sure what something does?** Rest the mouse on it. Every button says what it does and what stays the same, and every commit shows its message, ID and size.
-- **Read a commit:** click it to see the message and changed files at the bottom. Click a file to see its changes there. Right-click a file to open its changes, or the file itself, in an editor tab. Click the commit ID to copy it. Drag the top edge to resize. The button beside the close button switches between a list and folders.
+- **Read a commit:** click it to see the message, the changed files and the changes of the first file at the bottom. Click another file to see its changes. Click the commit again to close the panel. Right-click a file to open its changes, or the file itself, in an editor tab. Click the commit ID to copy it. Drag the top edge to resize. The button beside the close button switches between a list and folders.
 - **Compare two commits:** click one, then Cmd+click (Ctrl+click on Windows and Linux) another.
 - **Run Git actions:** right-click a commit to check out, branch, tag, merge, rebase, cherry-pick, revert or reset.
 

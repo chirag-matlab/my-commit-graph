@@ -6,6 +6,8 @@
 - **Your branch stands out:** only the branch you are on has color. Point at a grey line to follow it.
 - **Every button explains itself:** rest the mouse on it to read what it does and what stays the same. Text that does not fit has a tooltip too.
 - The tooltip of a commit has its message, its ID and its size. Click a commit, then its ID, to copy the full ID.
+- Clicking a commit opens the changes of its first file right away, and clicking it again closes the panel.
+- Code in the changes has colors, and its line numbers are easy to read.
 - When a cherry-pick stored the same work several times, the row says `+2`. Its tooltip and the bottom panel list every ID and branch.
 - Everything that opens with a movement also closes with one. The editor's **Reduce Motion** setting turns this off.
 - My Branch Commits, Hide Merges and Choose Repositories are now in the **…** menu. Their keys are the same.

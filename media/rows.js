@@ -43,12 +43,23 @@ function drawing(row, isHead, height) {
     dot(row, isHead, middle));
 }
 
+/**
+ * The number of the grey line at a point of a row: the line under the pointer, or else the line of the commit.
+ * null means the branch you are on, which always has its color. x and y start at the corner of the row.
+ */
+export function lineAt(row, x, y, look) {
+  const pieces = [[row.lane, row.color, row.own], ...row.pass, ...(y < LOOKS[look] / 2 ? row.up : row.down)];
+  const [, color, isOwn] = pieces.find(([lane]) => Math.abs(laneX(lane) - x) <= LANE_WIDTH / 2) ?? pieces[0];
+  return isOwn ? null : color;
+}
+
 const KINDS = { branch: 'Branch on this computer', remote: 'Branch on the remote', tag: 'Tag' };
 
-function label(ref, id, head) {
+function label(ref, id, head, row) {
   const isOwnRemote = ref.kind === 'remote' && head.branch && ref.name.slice(ref.name.indexOf('/') + 1) === head.branch;
+  const isOwn = ref.current || isOwnRemote || row.own;
   return el('span', {
-    class: `pill${ref.current ? ' current' : ''}${isOwnRemote ? ' own-remote' : ''}`, id, 'data-drop': ref.kind === 'branch' ? ref.full : null,
+    class: `pill${ref.current ? ' current' : ''}${isOwnRemote ? ' own-remote' : ''}${isOwn ? '' : ` lane-${row.color % COLORS}`}`, 'data-line': isOwn ? null : row.color, id, 'data-drop': ref.kind === 'branch' ? ref.full : null,
     tip: { title: ref.name, text: ref.current ? 'The branch you are on.' : `${KINDS[ref.kind]}.`, note: ref.track && (ref.track === 'gone' ? 'It was deleted on the remote.' : `Compared with the remote: ${ref.track}.`), passThrough: true },
   }, icon(ref.kind === 'tag' ? 'tag' : 'branch'), el('span', { class: 'pill-name' }, ref.name));
 }
@@ -91,7 +102,7 @@ export function renderRow(row, index, view) {
   const labels = [
     row.stash && el('span', { class: 'pill dashed' }, row.stash),
     row.isFork && el('span', { class: 'pill dashed' }, 'Branch starts here'),
-    ...labelsOf(view.refsBySha.get(row.sha) ?? []).map((ref, i) => label(ref, `${id}-label-${i}`, view.head)),
+    ...labelsOf(view.refsBySha.get(row.sha) ?? []).map((ref, i) => label(ref, `${id}-label-${i}`, view.head, row)),
   ].filter(Boolean);
   const subject = el('span', { class: `subject${row.own ? '' : ' other'}` }, row.subject);
   const labelBox = labels.length > 0 && el('span', { class: 'labels' }, ...labels);
