@@ -1,4 +1,4 @@
-import { el, ago, fullDate, shortSha, avatar } from './dom.js';
+import { el, ago, fullDate, writtenOn, shortSha, avatar } from './dom.js';
 import { fileTree, countFiles } from './files.js';
 import { icon } from './icons.js';
 
@@ -45,10 +45,11 @@ function commitInfo(details, select) {
   return el('div', { class: 'commit-info' },
     el('div', { class: 'message-box', tabindex: '0', role: 'region', 'aria-label': 'Commit message' },
       el('p', { class: 'full-subject' }, subject), body && el('pre', {}, body)),
-    el('p', { class: 'person', title: fullDate(details.time) },
-      avatar(details.author), el('span', {}, details.author), el('span', { class: 'quiet' }, ago(details.time))),
+    el('p', { class: 'person', title: fullDate(details.commitTime) },
+      avatar(details.author), el('span', {}, details.author), el('span', { class: 'quiet' }, ago(details.commitTime))),
+    writtenOn(details.time, details.commitTime) && el('p', { class: 'quiet' }, writtenOn(details.time, details.commitTime)),
     details.committer !== details.author
-      && el('p', { class: 'quiet' }, `Committed by ${details.committer}, ${ago(details.commitTime)}`),
+      && el('p', { class: 'quiet' }, `Committed by ${details.committer}`),
     details.parents.length > 0 && el('p', { class: 'quiet' }, details.parents.length > 1 ? 'Parents: ' : 'Parent: ',
       ...details.parents.map((sha) => el('button', { class: 'link', onclick: () => select(sha) }, shortSha(sha)))));
 }

@@ -1,7 +1,7 @@
 'use strict';
 
-/** The same author, moment, message and files: one piece of work, stored twice by a cherry-pick or a rebase. */
-const workOf = (commit) => [commit.tree, commit.time, commit.email, commit.subject].join('\x1f');
+/** The same author, writing time, message and files: one piece of work, stored twice by a cherry-pick or a rebase. */
+const workOf = (commit) => [commit.tree, commit.written, commit.email, commit.subject].join('\x1f');
 
 /** The commits on the first-parent line below a commit. */
 function lineOf(sha, bySha) {

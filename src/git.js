@@ -11,7 +11,7 @@ const MAX_SEARCH_RESULTS = 5000;
 const MAIN_BRANCHES = new Set(['main', 'master', 'stage', 'staging', 'develop', 'development', 'dev', 'qa', 'production']);
 const TRUNK_ORDER = ['main', 'master', 'production', 'stage', 'staging', 'development', 'develop', 'dev'];
 const SHA = /^[0-9a-f]{40,64}$/;
-const LOG_FORMAT = '%H%x1f%T%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s';
+const LOG_FORMAT = '%H%x1f%T%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%ct%x1f%s';
 
 /**
  * On a Mac, /usr/bin/git is a launcher that looks up the real Git on every call, which takes far longer
@@ -155,9 +155,9 @@ async function revisions(repo, filter, refs, head, stashes) {
 
 function parseLog(out) {
   return splitZ(out).map((record) => {
-    const [sha, tree, parents, author, email, time, ...subject] = record.split('\x1f');
+    const [sha, tree, parents, author, email, written, time, ...subject] = record.split('\x1f');
     return {
-      sha, tree, author, email, time: Number(time),
+      sha, tree, author, email, written: Number(written), time: Number(time), // time: when it was added to the branch
       parents: parents ? parents.split(' ') : [],
       subject: subject.join('\x1f'),
     };
@@ -207,7 +207,7 @@ async function loadGraph(repo, { filter: wanted = 'all', limit = 1000, hideMerge
   });
   if (working.length && (filter === 'all' || filter === 'current')) {
     commits.unshift({
-      sha: WIP, parents: head.sha ? [head.sha] : [], author: '', email: '', time: null,
+      sha: WIP, parents: head.sha ? [head.sha] : [], author: '', email: '', written: null, time: null,
       subject: `Uncommitted changes (${working.length} ${working.length === 1 ? 'file' : 'files'})`,
     });
   }

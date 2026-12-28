@@ -28,6 +28,12 @@ export function ago(seconds) {
 }
 
 export const shortSha = (sha) => sha.slice(0, 8);
+const longDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+/** A rebase or cherry-pick keeps the day the work was written. Say it when that is another day. */
+export function writtenOn(written, added) {
+  const [day, addedDay] = [written, added].map((seconds) => longDay.format(seconds * 1000));
+  return day === addedDay ? '' : `Written ${day}`;
+}
 export const fullDate = (seconds) => new Date(seconds * 1000).toLocaleString();
 
 export function avatar(name) {
