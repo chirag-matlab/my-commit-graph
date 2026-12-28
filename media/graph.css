@@ -1,7 +1,6 @@
 /* Values come from tokens.css, which is loaded first. */
 :root {
   --graph-width: 120px;
-  --columns: var(--graph-width) minmax(160px, 1fr) 150px 110px 90px 80px;
 }
 .lane-0 { --lane: var(--lane-0); } .lane-1 { --lane: var(--lane-1); } .lane-2 { --lane: var(--lane-2); } .lane-3 { --lane: var(--lane-3); } .lane-4 { --lane: var(--lane-4); } .lane-5 { --lane: var(--lane-5); } .lane-6 { --lane: var(--lane-6); } .lane-7 { --lane: var(--lane-7); }
 
@@ -56,42 +55,48 @@ main { flex: 1; overflow: hidden; display: flex; flex-direction: column; min-hei
 section { flex: 1; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .list { flex: 1; overflow: auto; }
 .canvas { position: relative; }
-.row { display: grid; grid-template-columns: var(--columns); align-items: center; height: var(--row); }
-.canvas .row { position: absolute; left: 0; right: 0; cursor: pointer; }
-.row.head { color: var(--quiet); border-bottom: 1px solid var(--line); flex: none; }
+.canvas .row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: var(--space-2); height: var(--row); padding-right: var(--space-4); cursor: pointer; white-space: nowrap; }
+.canvas .row.timeline { height: var(--row-tall); }
 .canvas .row:hover { background: var(--hover); }
-.canvas .row.selected, .canvas .row.base { background: var(--chosen); }
+.canvas .row.selected, .canvas .row.base { background: var(--chosen); box-shadow: inset 0 0 0 1px var(--chosen-edge); }
 .list:focus .row.selected { background: var(--chosen-active); color: var(--chosen-active-ink); }
-.row.dimmed > .cell:not(.graph) { opacity: .4; }
-.row.wip .subject { font-style: italic; }
+.list:focus .row.selected .quiet { color: inherit; }
+.row.dimmed > :not(.graph) { opacity: .4; }
+.day { position: absolute; left: 0; right: 0; height: var(--row); display: flex; align-items: center; padding: 0 var(--space-3); font-weight: var(--bold); background: var(--band); }
 
-.cell { display: flex; align-items: center; gap: 6px; padding: 0 8px; min-width: 0; height: 100%; overflow: hidden; white-space: nowrap; }
-.cell.graph { padding: 0; }
-.row.head .graph { padding-left: 12px; }
-.cell svg { flex: none; }
-.cell.sha { font-family: var(--mono); }
-.author span:last-child, .subject { overflow: hidden; text-overflow: ellipsis; }
-.subject { min-width: 60px; }
+.graph { flex: none; width: var(--graph-width); height: 100%; overflow: hidden; }
+.graph svg { display: block; }
+.line { flex: 1; display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.subject { flex: 0 4 auto; min-width: 60px; overflow: hidden; text-overflow: ellipsis; }
+.labels { flex: 0 1 auto; display: flex; gap: 6px; min-width: 0; overflow: hidden; }
+.copies-mark { flex: none; padding: 0 6px; border: 1px solid; border-radius: var(--round); font-size: var(--text-s); line-height: 1.35; }
+.author { flex: none; display: flex; align-items: center; gap: var(--space-2); width: 130px; }
+.author-name { overflow: hidden; text-overflow: ellipsis; }
+.age { flex: none; width: 104px; text-align: right; }
+.two-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.under { overflow: hidden; text-overflow: ellipsis; font-size: var(--text-s); }
+.counts { flex: none; display: flex; gap: var(--space-2); font-variant-numeric: tabular-nums; }
+.counts > * { min-width: 44px; text-align: right; }
 
-svg path { fill: none; stroke: var(--lane); stroke-width: 2; }
-.dot { stroke: var(--lane); stroke-width: 2; fill: var(--lane); }
+.graph svg { --color: var(--grey-line); }
+.graph .own { --color: var(--own); }
+.graph .lit { --color: var(--lane); }
+.graph path { fill: none; stroke: var(--color); stroke-width: 2; }
+.dot { stroke: var(--color); stroke-width: 2; fill: var(--color); }
 .dot.hollow { fill: var(--page); }
 .dot.dashed { stroke-dasharray: 3 2; }
-.halo { fill: none; stroke: var(--lane); stroke-width: 1.5; }
+.halo { fill: none; stroke: var(--color); stroke-width: 1.5; }
 
-.pill { flex: 0 1 auto; max-width: 180px; min-width: 32px; overflow: hidden; text-overflow: ellipsis; padding: 1px 7px; border-radius: var(--round); border: 1px solid var(--line); font-size: var(--text-s); }
-.pill.branch { border-color: var(--lane-0); }
-.pill.remote { border-color: var(--lane-2); }
-.pill.tag { border-color: var(--lane-7); }
-.pill.stash { border-style: dashed; }
-.pill.copy { border-style: dashed; }
-.pill.current { background: var(--own-fill); color: var(--own-ink); font-weight: var(--bold); }
+.pill { flex: 0 1 auto; display: inline-flex; align-items: center; gap: var(--space-1); max-width: 220px; min-width: 36px; height: 20px; padding: 0 var(--space-2); border: 1px solid var(--edge); border-radius: var(--round); background: var(--pill); font-size: var(--text-s); }
+.pill .icon-drawing { width: 12px; height: 12px; }
+.pill-name { overflow: hidden; text-overflow: ellipsis; }
+.pill.dashed { border: 1px dashed var(--grey-line); background: none; }
+.pill.current { flex-shrink: 0; background: var(--own-fill); color: var(--own-ink); border-color: var(--own); font-weight: var(--bold); }
+.pill.own-remote { border-color: var(--own); background: none; }
 
 .avatar { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--round); font-size: var(--text-avatar); font-weight: var(--bold); color: var(--avatar-ink); background: hsl(var(--hue) 45% 36%); }
-.changes { display: flex; align-items: center; gap: 6px; }
-.bar { display: flex; height: 6px; border-radius: var(--round); overflow: hidden; }
-.added { background: var(--added); }
-.deleted { background: var(--deleted); }
+.timeline .avatar { width: 28px; height: 28px; font-size: var(--text-avatar-l); }
+.avatar.empty { background: none; border: 1px dashed var(--grey-line); }
 
 aside { position: relative; flex: none; height: clamp(160px, var(--details-height, 50%), calc(100% - 120px)); display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .resize { position: absolute; z-index: 2; top: -4px; left: 0; right: 0; height: 8px; cursor: ns-resize; touch-action: none; }
@@ -184,13 +189,15 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; text-align: cent
 .menu { position: fixed; z-index: 10; display: flex; flex-direction: column; min-width: 200px; max-width: 380px; max-height: calc(100vh - 8px); overflow: auto; padding: var(--space-1); border: 1px solid var(--menu-edge); border-radius: var(--corner-l); background: var(--menu); color: var(--menu-ink); box-shadow: var(--shadow); }
 .menu button { display: flex; align-items: center; gap: var(--space-2); border: 0; border-radius: var(--corner-s); text-align: left; white-space: nowrap; flex: none; }
 .menu-label { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
-.menu-label.code-text { flex: none; }
+.menu-label.commit-id { display: flex; align-items: baseline; gap: var(--space-2); }
+.code-text { flex: none; }
 .menu-detail { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .menu-check { flex: none; width: 16px; height: 16px; }
 .menu-heading { margin: 0; padding: var(--space-1) var(--space-2); }
 .menu button:focus { background: var(--menu-chosen); color: var(--menu-chosen-ink); }
 .menu button:focus .quiet { color: inherit; }
 .menu hr { width: 100%; margin: var(--space-1) 0; border: 0; border-top: 1px solid var(--line); }
+.commit-id { display: flex; align-items: baseline; gap: var(--space-2); }
 .code-text { font-family: var(--mono); font-size: var(--text-s); }
 
 /* One tooltip for the whole page. Over commits the pointer goes through it, so it never blocks the next row. */
@@ -223,6 +230,6 @@ aside.moves { --from: translateY(100%); }
   .commit-info + .file-pane { border-left: 0; border-top: 1px solid var(--line); }
   .diff { grid-area: 1 / 2 / -1 / 3; }
   .toolbar .word { display: none; }
-  :root { --columns: var(--graph-width) minmax(120px, 1fr) 90px; }
-  .cell.author, .cell.stat, .cell.sha { display: none; }
+  .author { width: 20px; }
+  .author-name, .counts { display: none; }
 }

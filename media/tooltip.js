@@ -87,27 +87,27 @@ const redraws = new MutationObserver((changes) => {
   if (now && tips.has(now)) open(item = now); else closeTooltip();
 });
 
-/** The words of an open tooltip changed, for example because the numbers arrived. */
-export function refreshTooltip() {
-  const now = openFor && current(openFor);
-  if (now && tips.has(now)) open(item = now);
-}
+/** A row that was drawn again is still the same item. */
+const isSame = (a, b) => a === b || Boolean(a?.id && a.id === b?.id);
 
 function pointAt(next) {
-  if (next === item) return clearTimeout(leaving);
-  if (muted !== next) muted = null;
+  if (isSame(next, item)) {
+    item = next;
+    return clearTimeout(leaving);
+  }
+  if (!isSame(muted, next)) muted = null;
   item = next;
   clearTimeout(waiting);
   clearTimeout(leaving);
   const passThrough = node.classList.contains('passes-through');
   if (!next) { leaving = setTimeout(closeTooltip, passThrough ? 0 : LEAVE_MS); return; }
   const wasOpen = closeTooltip();
-  if (muted === next) return;
+  if (muted) return;
   const isRow = tipOf(next)?.passThrough;
   const isRecent = wasOpen || performance.now() - closedAt < RECENT_MS;
   waiting = setTimeout(() => {
     const now = current(next);
-    if (now && item === next) open(item = now);
+    if (now && isSame(item, next)) open(item = now);
   }, isRecent && !isRow ? 0 : WAIT_MS);
 }
 

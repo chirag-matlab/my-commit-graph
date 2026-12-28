@@ -22,13 +22,28 @@ export function svg(tag, attributes = {}, ...children) {
   return node;
 }
 
+const DAY = 86400;
 const UNITS = [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]];
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 
-export function ago(seconds) {
-  const age = Date.now() / 1000 - seconds;
+const startOfDay = (time) => new Date(time).setHours(0, 0, 0, 0);
+
+/** From one day on, it counts calendar days, so that "2 days ago" is always the day before yesterday. */
+export function ago(seconds, now = Date.now()) {
+  let age = now / 1000 - seconds;
+  if (age >= DAY) age = Math.round((startOfDay(now) - startOfDay(seconds * 1000)) / 1000 / DAY) * DAY;
   const unit = UNITS.find(([, size]) => age >= size);
   return unit ? relative.format(-Math.floor(age / unit[1]), unit[0]) : 'just now';
+}
+
+/** As in "4 files changed, 86 lines added, 12 removed". */
+export function linesChanged({ files, added, deleted }) {
+  const some = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+  return [
+    `${some(files, 'file')} changed`,
+    added && `${some(added, 'line')} added`,
+    deleted && (added ? `${deleted} removed` : `${some(deleted, 'line')} removed`),
+  ].filter(Boolean).join(', ');
 }
 
 export const shortSha = (sha) => sha.slice(0, 8);
@@ -38,7 +53,8 @@ export function writtenOn(written, added) {
   const [day, addedDay] = [written, added].map((seconds) => longDay.format(seconds * 1000));
   return day === addedDay ? '' : `Written ${day}`;
 }
-export const fullDate = (seconds) => new Date(seconds * 1000).toLocaleString();
+const longDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short' });
+export const fullDate = (seconds) => longDate.format(seconds * 1000);
 
 export function avatar(name) {
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => [...word][0].toUpperCase()).join('');

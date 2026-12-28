@@ -1,88 +1,131 @@
-import { el, svg, ago, fullDate, shortSha, avatar } from './dom.js';
+import { el, svg, ago, fullDate, writtenOn, linesChanged, shortSha, avatar } from './dom.js';
+import { icon } from './icons.js';
+import { labelsOf } from './labels.js';
 
-export const ROW_HEIGHT = 28;
+export const LOOKS = { compact: 28, timeline: 48 }; // the height of a row, as in tokens.css
+export const HEADING_HEIGHT = 28;
 const LANE_WIDTH = 16;
 const MAX_GRAPH_WIDTH = 260;
 const COLORS = 8;
-const MIDDLE = ROW_HEIGHT / 2;
+const COPIES_IN_TOOLTIP = 3;
 const laneX = (lane) => 14 + lane * LANE_WIDTH;
-const colorClass = (color) => `lane-${color % COLORS}`;
 
-function line(fromLane, toLane, fromY, toY, color) {
+/** The branch you are on has its own color. Every other line is grey, and keeps its number so that it can light up. */
+const lineOf = (color, isOwn) => (isOwn ? { class: 'own' } : { class: `lane-${color % COLORS}`, 'data-line': color });
+
+function line(fromLane, toLane, fromY, toY, color, isOwn) {
   const x1 = laneX(fromLane);
   const x2 = laneX(toLane);
   const bend = (fromY + toY) / 2;
   const d = x1 === x2 ? `M${x1} ${fromY}V${toY}` : `M${x1} ${fromY}C${x1} ${bend} ${x2} ${bend} ${x2} ${toY}`;
-  return svg('path', { d, class: colorClass(color) });
+  return svg('path', { d, ...lineOf(color, isOwn) });
 }
 
-function dot(row, isHead) {
+function dot(row, isHead, middle) {
   const x = laneX(row.lane);
-  const color = colorClass(row.color);
-  if (row.stash) return svg('rect', { x: x - 5, y: MIDDLE - 5, width: 10, height: 10, rx: 2, class: `dot hollow ${color}` });
+  const { class: color, ...number } = lineOf(row.color, row.own);
+  if (row.stash) return svg('rect', { x: x - 5, y: middle - 5, width: 10, height: 10, rx: 2, class: `dot hollow ${color}`, ...number });
   const kind = row.sha === 'WIP' ? 'hollow dashed' : row.parents.length > 1 ? 'hollow' : '';
-  const node = svg('circle', { cx: x, cy: MIDDLE, r: row.parents.length > 1 ? 4 : 5, class: `dot ${kind} ${color}` });
-  return isHead ? svg('g', {}, svg('circle', { cx: x, cy: MIDDLE, r: 8.5, class: `halo ${color}` }), node) : node;
+  const node = svg('circle', { cx: x, cy: middle, r: row.parents.length > 1 ? 4 : 5, class: `dot ${kind} ${color}`, ...number });
+  return isHead ? svg('g', {}, svg('circle', { cx: x, cy: middle, r: 8.5, class: `halo ${color}`, ...number }), node) : node;
 }
 
-function drawing(row, isHead) {
+function drawing(row, isHead, height) {
+  const middle = height / 2;
   const lanes = [...row.pass, ...row.up, ...row.down].map(([lane]) => lane);
   const width = Math.min(laneX(Math.max(row.lane, ...lanes)) + 14, MAX_GRAPH_WIDTH);
   const visible = row.pass.filter(([lane]) => laneX(lane) <= MAX_GRAPH_WIDTH + 1);
-  return svg('svg', { width, height: ROW_HEIGHT, 'aria-hidden': 'true' },
-    ...visible.map(([lane, color]) => line(lane, lane, 0, ROW_HEIGHT, color)),
-    ...row.up.map(([lane, color]) => line(lane, row.lane, 0, MIDDLE, color)),
-    ...row.down.map(([lane, color]) => line(row.lane, lane, MIDDLE, ROW_HEIGHT, color)),
-    dot(row, isHead));
+  const ownLast = (a, b) => (a[2] ?? 0) - (b[2] ?? 0); // the line of your branch is never under a grey one
+  return svg('svg', { width, height, 'aria-hidden': 'true' },
+    ...visible.sort(ownLast).map(([lane, color, isOwn]) => line(lane, lane, 0, height, color, isOwn)),
+    ...[...row.up].sort(ownLast).map(([lane, color, isOwn]) => line(lane, row.lane, 0, middle, color, isOwn)),
+    ...[...row.down].sort(ownLast).map(([lane, color, isOwn]) => line(row.lane, lane, middle, height, color, isOwn)),
+    dot(row, isHead, middle));
 }
 
-function pill(ref) {
-  const track = ref.track ? ` · ${ref.track}` : '';
+const KINDS = { branch: 'Branch on this computer', remote: 'Branch on the remote', tag: 'Tag' };
+
+function label(ref, id, head) {
+  const isOwnRemote = ref.kind === 'remote' && head.branch && ref.name.slice(ref.name.indexOf('/') + 1) === head.branch;
   return el('span', {
-    class: `pill ${ref.kind}${ref.current ? ' current' : ''}${ref.isCopy ? ' copy' : ''}`,
-    title: `${ref.kind}: ${ref.name}${track}${ref.isCopy ? ' · same work and files, stored as a copy' : ''}`, 'data-drop': ref.kind === 'branch' ? ref.full : null,
-  }, ref.name);
+    class: `pill${ref.current ? ' current' : ''}${isOwnRemote ? ' own-remote' : ''}`, id, 'data-drop': ref.kind === 'branch' ? ref.full : null,
+    tip: { title: ref.name, text: ref.current ? 'The branch you are on.' : `${KINDS[ref.kind]}.`, note: ref.track && `Compared with the remote: ${ref.track}.`, passThrough: true },
+  }, icon(ref.kind === 'tag' ? 'tag' : 'branch'), el('span', { class: 'pill-name' }, ref.name));
 }
 
-function changes(stats) {
-  if (!stats || !(stats.added + stats.deleted)) return null;
-  const total = stats.added + stats.deleted;
-  const bar = el('span', { class: 'bar' }, el('i', { class: 'added' }), el('i', { class: 'deleted' }));
-  // A log scale keeps small commits visible next to very large ones.
-  bar.style.width = `${Math.min(48, 6 + Math.log2(total) * 4)}px`;
-  bar.firstChild.style.flexGrow = stats.added;
-  bar.lastChild.style.flexGrow = stats.deleted;
-  const label = `${stats.files} files, ${stats.added} lines added, ${stats.deleted} lines deleted`;
-  return el('span', { class: 'changes', title: label, role: 'img', 'aria-label': label }, String(stats.files), bar);
+/** The tooltip of a commit: everything the row leaves out. */
+function commitTip(row, view) {
+  if (row.sha === 'WIP') return { title: row.subject, text: 'Work on this computer that is not in a commit yet.', passThrough: true };
+  const copies = view.copiesBySha.get(row.sha) ?? [];
+  const stats = view.stats[row.sha];
+  const isMerge = row.parents.length > 1;
+  const id = (sha, name) => el('p', { class: 'commit-id' }, el('span', { class: 'code-text' }, shortSha(sha)), el('span', { class: 'quiet' }, name));
+  const shownName = labelsOf(view.refsBySha.get(row.sha) ?? []).find((ref) => ref.kind !== 'tag')?.name ?? '';
+  const more = copies.length + 1 - COPIES_IN_TOOLTIP;
+  const written = writtenOn(row.written, row.time);
+  return {
+    title: row.subject, passThrough: true,
+    text: `${row.author}, ${fullDate(row.time)}`,
+    nodes: [
+      written && el('p', {}, written),
+      ...(copies.length
+        ? [el('p', { class: 'quiet' }, `Same work, stored as ${copies.length + 1} commits`), id(row.sha, shownName),
+          ...copies.slice(0, COPIES_IN_TOOLTIP - 1).map(({ sha, name }) => id(sha, name)), more > 0 && el('p', { class: 'quiet' }, `and ${more} more`)]
+        : [el('p', { class: 'commit-id' }, el('span', { class: 'quiet' }, 'Commit ID'), el('span', { class: 'code-text' }, shortSha(row.sha)))]),
+    ],
+    note: isMerge && !row.stash ? 'Merge commit. Click to see its files.' : stats && linesChanged(stats),
+  };
 }
+
+const count = (sign, value, kind) => el('span', { class: kind }, value ? `${sign}${value}` : '');
 
 export function renderRow(row, index, view) {
-  const refs = view.refsBySha.get(row.sha) ?? [];
-  const classes = ['row'];
+  const height = LOOKS[view.look];
+  const isWip = row.sha === 'WIP';
+  const copies = view.copiesBySha.get(row.sha)?.length;
+  const stats = view.stats[row.sha];
+  const classes = ['row', view.look];
   if (row.sha === view.selected) classes.push('selected');
   if (row.sha === view.base) classes.push('base');
   if (view.matches && !view.matches.has(row.sha)) classes.push('dimmed');
-  if (row.sha === 'WIP') classes.push('wip');
+  const id = `row-${index}`;
+
+  const labels = [
+    row.stash && el('span', { class: 'pill dashed' }, row.stash),
+    row.isFork && el('span', { class: 'pill dashed' }, 'Branch starts here'),
+    ...labelsOf(view.refsBySha.get(row.sha) ?? []).map((ref, i) => label(ref, `${id}-label-${i}`, view.head)),
+  ].filter(Boolean);
+  const subject = el('span', { class: `subject${row.own ? '' : ' quiet'}` }, row.subject);
+  const labelBox = labels.length > 0 && el('span', { class: 'labels' }, ...labels);
+  const mark = copies && el('span', { class: 'copies-mark quiet', 'aria-label': `and ${copies} more with the same work` }, `+${copies}`);
+  const age = row.time ? ago(row.time) : '';
+
+  const cells = view.look === 'compact'
+    ? [el('div', { class: 'line' }, labelBox, subject, mark),
+      el('div', { class: 'author quiet' }, row.author && avatar(row.author), el('span', { class: 'author-name' }, row.author)),
+      el('div', { class: 'age quiet' }, age)]
+    : [isWip ? el('span', { class: 'avatar empty' }) : avatar(row.author),
+      el('div', { class: 'two-lines' }, el('div', { class: 'line' }, subject, labelBox, mark),
+        el('div', { class: 'under quiet' }, isWip ? 'Only on your computer' : `${row.author}, ${age}`)),
+      el('div', { class: 'counts', 'aria-hidden': 'true' }, ...(stats ? [count('+', stats.added, 'plus'), count('−', stats.deleted, 'minus')] : []))];
+
   const node = el('div', {
-    class: classes.join(' '), draggable: row.sha === 'WIP' || row.stash ? null : 'true', id: `row-${index}`, role: 'option', 'data-index': index,
+    class: classes.join(' '), draggable: isWip || row.stash ? null : 'true', id, role: 'option', 'data-index': index,
     'aria-selected': String(row.sha === view.selected), 'aria-setsize': view.rows.length, 'aria-posinset': index + 1,
-  },
-  el('div', { class: 'cell graph' }, drawing(row, row.sha === view.head.sha)),
-  el('div', { class: 'cell message' },
-    row.stash && el('span', { class: 'pill stash' }, row.stash),
-    row.isFork && el('span', { class: 'pill stash', title: 'The branch was created from this commit' }, 'Branch starts here'),
-    ...refs.map(pill),
-    el('span', { class: 'subject', title: row.subject }, row.subject)),
-  el('div', { class: 'cell author', title: row.email }, row.author && avatar(row.author), el('span', {}, row.author)),
-  el('div', { class: 'cell date', title: row.time ? fullDate(row.time) : undefined }, row.time ? ago(row.time) : ''),
-  el('div', { class: 'cell stat' }, changes(view.stats[row.sha])),
-  el('div', { class: 'cell sha' }, row.sha === 'WIP' ? '' : shortSha(row.sha)));
-  node.style.top = `${index * ROW_HEIGHT}px`;
+    tip: () => commitTip(row, view),
+  }, el('div', { class: 'graph' }, drawing(row, row.sha === view.head.sha, height)), ...cells);
+  node.style.top = `${view.place.top(index)}px`;
+  return node;
+}
+
+export function renderHeading(text, index, view) {
+  const node = el('div', { class: 'day', 'aria-hidden': 'true' }, text);
+  node.style.top = `${view.place.top(index) - HEADING_HEIGHT}px`;
   return node;
 }
 
 export function graphWidth(rows) {
   let widest = 0;
   for (const row of rows) for (const [lane] of [[row.lane], ...row.down, ...row.pass]) widest = Math.max(widest, lane);
-  return Math.min(Math.max(laneX(widest) + 14, 80), MAX_GRAPH_WIDTH);
+  return Math.min(Math.max(laneX(widest) + 14, 64), MAX_GRAPH_WIDTH);
 }

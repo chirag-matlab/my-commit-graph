@@ -11,6 +11,7 @@ const PATHS = {
   up: 'M8 13V3.5M4 7.5l4-4 4 4',
   down: 'M8 3v9.5M4 8.5l4 4 4-4',
   chevron: 'M6 4l4 4-4 4',
+  tag: 'M2.5 2.5h5l6 6-5 5-6-6zM5.3 5.3h.01',
   check: 'M3 8.5l3.5 3.5L13 4.5',
   list: 'M2 3.5h12M2 8h12M2 12.5h12',
   tree: 'M2 3h12M6 6.5h8M6 10h8M2 13.5h12',

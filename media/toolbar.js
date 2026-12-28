@@ -7,14 +7,16 @@ const GIT = { fetch: ['Fetch', 'Fetching…'], pull: ['Pull', 'Pulling…'], pus
 
 /**
  * The bar above the commits. It shows the state it is given, and tells "on" what the user asked for:
- * repo(root), filter(value), mine(), merges(), repos(), keys(), git(name), search(), step(1 or -1).
+ * repo(root), filter(value), mine(), merges(), repos(), keys(), look(), git(name), search(), step(1 or -1).
  */
 export function toolbar(on) {
-  let state = { filter: 'all', hideMerges: false, hasFork: false, repoCount: 1, ahead: 0, behind: 0 };
+  let state = { look: 'compact', filter: 'all', hideMerges: false, hasFork: false, repoCount: 1, ahead: 0, behind: 0 };
   let working = null;
 
   const repoPicker = el('select', { 'aria-label': 'Repository', tip: buttonTip('repo'), hidden: true, onchange: () => on.repo(repoPicker.value) });
   const filterPicker = el('select', { class: 'filter', 'aria-label': 'Branches to show', tip: buttonTip('branch'), onchange: () => on.filter(filterPicker.value) });
+
+  const lookButton = el('button', { class: 'icon look', tip: () => buttonTip(state.look), onclick: on.look });
 
   const searchBox = el('input', { type: 'search', placeholder: 'Search commits', 'aria-label': 'Search commits', tip: buttonTip('search'), oninput: () => on.search() });
   searchBox.addEventListener('keydown', (event) => { if (event.key === 'Enter') on.step(event.shiftKey ? -1 : 1); });
@@ -51,7 +53,7 @@ export function toolbar(on) {
   }
 
   return {
-    node: el('div', { class: 'toolbar' }, repoPicker, filterPicker,
+    node: el('div', { class: 'toolbar' }, repoPicker, filterPicker, lookButton,
       el('div', { class: 'search' }, searchBox, matchCount, previous, next),
       el('div', { class: 'group' }, ...Object.values(gitButtons), more)),
     searchBox,
@@ -59,7 +61,7 @@ export function toolbar(on) {
     /** Only one of fetch, pull and push can run at a time. */
     setGitBusy: (name, isBusy) => { working = isBusy ? name : null; labelGitButtons(); },
     setMatches: (text, hasAny) => { matchCount.textContent = text; previous.hidden = next.hidden = !hasAny; },
-    /** change: any of { filter, hideMerges, hasFork, repoCount, repos, repo, refs, head } */
+    /** change: any of { filter, hideMerges, hasFork, repoCount, repos, repo, refs, head, look } */
     update: (change) => {
       state = { ...state, ...change };
       if (change.repos) {
@@ -80,6 +82,9 @@ export function toolbar(on) {
         labelGitButtons();
       }
       filterPicker.value = state.filter;
+      const word = { compact: 'Compact', timeline: 'Timeline' }[state.look];
+      lookButton.setAttribute('aria-label', `${word} view. Change the view`);
+      lookButton.replaceChildren(icon(state.look), el('span', { class: 'word' }, word));
       more.classList.toggle('has-filter', state.hasFork && state.hideMerges);
     },
   };

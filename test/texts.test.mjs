@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { loadPage } from './helpers.mjs';
 
-const load = (name) => import(`data:text/javascript,${encodeURIComponent(readFileSync(new URL(`../media/${name}`, import.meta.url), 'utf8'))}`);
-const { buttonTip } = await load('texts.js');
+const { buttonTip } = await loadPage('texts.js');
 
 test('Pull does not promise success when both sides have new commits', () => {
   assert.equal(buttonTip('pull', { waiting: 2, alsoWaiting: 0 }).note, 'Your files are updated.');
