@@ -2,7 +2,8 @@
 const { execFile } = require('node:child_process');
 const path = require('node:path');
 const { layout } = require('./lanes');
-const { findCopies, nameCommits } = require('./copies');
+const { findCopies } = require('./copies');
+const { nameCommits } = require('./names');
 const { markOwn, markAll } = require('./own');
 const { parseDiff } = require('./diff');
 
@@ -184,11 +185,13 @@ function findMain(commits, refs) {
   return undefined;
 }
 
-/** The branch names of all commits that share a row with another one, the shown one included. */
-function namesOf(copies, commits, refs) {
-  if (!copies.size) return {};
-  const names = nameCommits(commits, refs);
-  return Object.fromEntries([...copies].flat().filter((sha) => names.has(sha)).map((sha) => [sha, names.get(sha)]));
+/** Work of a main branch keeps its name, also when a newer branch that holds it too is nearer. */
+function rankOf(ref) {
+  const isRemote = Number(ref.kind === 'remote');
+  const name = nameOf(ref);
+  const trunk = TRUNK_ORDER.indexOf(name);
+  if (trunk >= 0) return trunk * 2 + isRemote;
+  return (MAIN_BRANCHES.has(name) ? 100 : 200) + isRemote;
 }
 
 /** Which line gets the color: the branch you are on, or the one branch that is shown. */
@@ -246,9 +249,10 @@ async function loadGraph(repo, { filter: wanted = 'all', limit = 1000, hideMerge
   const copies = fork ? new Map() : findCopies(commits, [first, main].filter(Boolean), named);
   const shown = commits.filter((commit) => !copies.has(commit.sha));
   const lines = layout(shown, fork ? undefined : first ?? main);
-  const rows = shown.map(({ tree, ...commit }, i) => ({ ...commit, ...lines[i] }));
+  const names = nameCommits(commits, refs, rankOf);
+  const rows = shown.map(({ tree, ...commit }, i) => ({ ...commit, ...lines[i], branch: names.get(commit.sha) ?? null }));
   return {
-    head, filter, fork, copies: Object.fromEntries(copies), copyNames: namesOf(copies, commits, refs), hasMore: raw.length > limit,
+    head, filter, fork, copies: Object.fromEntries(copies), copyNames: Object.fromEntries([...copies].flat().map((sha) => [sha, names.get(sha)?.name ?? ''])), hasMore: raw.length > limit,
     refs: refs.map((ref) => ({ ...ref, isMain: ref.kind !== 'tag' && MAIN_BRANCHES.has(nameOf(ref)) })),
     rows: fork ? markAll(rows) : markOwn(rows, ownLine({ filter, head, refs, first, copies, start })),
   };

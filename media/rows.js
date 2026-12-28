@@ -72,6 +72,7 @@ function commitTip(row, view) {
   const id = (sha, name) => el('p', { class: 'commit-id' }, el('span', { class: 'code-text' }, shortSha(sha)), el('span', { class: 'quiet' }, name));
   const more = copies.length + 1 - COPIES_IN_TOOLTIP;
   const written = writtenOn(row.written, row.time);
+  const { name: branch, mergedInto } = row.branch ?? {};
   return {
     title: row.subject, passThrough: true,
     text: `${row.author}, ${fullDate(row.time)}`,
@@ -80,7 +81,9 @@ function commitTip(row, view) {
       ...(copies.length
         ? [el('p', { class: 'quiet' }, `Same work, stored as ${copies.length + 1} commits`), id(row.sha, view.copyNames[row.sha] ?? ''),
           ...copies.slice(0, COPIES_IN_TOOLTIP - 1).map(({ sha, name }) => id(sha, name)), more > 0 && el('p', { class: 'quiet' }, `and ${more} more`)]
-        : [el('p', { class: 'commit-id' }, el('span', { class: 'quiet' }, 'Commit ID'), el('span', { class: 'code-text' }, shortSha(row.sha)))]),
+        : [!row.stash && !row.isFork && el('p', { class: 'commit-id' }, el('span', { class: 'quiet' }, 'Branch'), el('span', {}, branch ?? 'not known, it was deleted or is not loaded yet')),
+          mergedInto && el('p', { class: 'quiet' }, `Merged into ${mergedInto}`),
+          el('p', { class: 'commit-id' }, el('span', { class: 'quiet' }, 'Commit ID'), el('span', { class: 'code-text' }, shortSha(row.sha)))]),
     ],
     note: row.isMerge ? 'Merge commit. Click to see its files.' : row.stash ? 'Stash. Click to see its files.' : stats && linesChanged(stats),
   };
