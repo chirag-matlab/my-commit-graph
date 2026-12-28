@@ -1,4 +1,5 @@
 import { el } from './dom.js';
+import { buttonTip } from './texts.js';
 
 const hint = (text) => el('p', { class: 'quiet diff-hint' }, text);
 
@@ -19,8 +20,8 @@ export function renderDiff(file, { lines, isBinary, isCut }, openInTab) {
   const title = file.oldPath === file.path ? file.path : `${file.oldPath} → ${file.path}`;
   return [
     el('div', { class: 'diff-head' },
-      el('h3', { title }, file.path.slice(cut), el('span', { class: 'quiet' }, ` ${file.path.slice(0, cut)}`)),
-      el('button', { title: 'Open these changes in an editor tab', onclick: openInTab }, 'Open in Tab')),
+      el('h3', { tip: { title, onlyIfCut: true } }, file.path.slice(cut), el('span', { class: 'quiet' }, ` ${file.path.slice(0, cut)}`)),
+      el('button', { tip: buttonTip('openInTab'), onclick: openInTab }, 'Open in Tab')),
     lines.length
       ? el('div', { class: 'diff-text', tabindex: '0', role: 'region', 'aria-label': `Changes in ${file.path}` },
         el('div', { class: 'diff-lines' }, ...lines.map(diffLine), isCut && hint(`Only the first ${lines.length} lines are shown. Open it in a tab to see the rest.`)))

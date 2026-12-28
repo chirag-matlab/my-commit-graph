@@ -9,7 +9,8 @@ export function listenForKeys(shortcuts) {
     el('form', { method: 'dialog' }, el('button', {}, 'Close'))));
   help.addEventListener('click', (event) => { if (event.target === help) help.close(); }); // the dark area around it
   document.body.append(help);
-  const all = [...shortcuts, { key: '?', run: () => help.showModal() }];
+  const openHelp = () => { if (!help.open) help.showModal(); };
+  const all = [...shortcuts, { key: '?', run: openHelp }];
 
   addEventListener('keydown', (event) => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
@@ -19,4 +20,5 @@ export function listenForKeys(shortcuts) {
     event.preventDefault();
     shortcut.run();
   });
+  return { openHelp };
 }

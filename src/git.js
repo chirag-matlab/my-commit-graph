@@ -304,12 +304,12 @@ async function getDetails(repo, sha) {
     return { sha, base, files: await getWorkingFiles(repo) };
   }
   assertSha(sha);
-  const out = await run(repo, ['show', '-s', '--format=%P%x1f%an%x1f%at%x1f%cn%x1f%ct%x1f%B', sha]);
-  const [parentText, author, time, committer, commitTime, ...body] = out.split('\x1f');
+  const out = await run(repo, ['show', '-s', '--format=%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ct%x1f%B', sha]);
+  const [parentText, author, email, time, committer, commitTime, ...body] = out.split('\x1f');
   const parents = parentText ? parentText.split(' ') : [];
   const base = parents[0] ?? (await run(repo, ['hash-object', '-t', 'tree', '/dev/null'])).trim();
   return {
-    sha, base, parents, author, committer,
+    sha, base, parents, author, email, committer,
     time: Number(time), commitTime: Number(commitTime),
     message: body.join('\x1f').trim(), files: await diffFiles(repo, base, sha),
   };

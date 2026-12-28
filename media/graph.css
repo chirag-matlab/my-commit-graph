@@ -22,20 +22,25 @@ select { background: var(--picker); color: var(--picker-ink); max-width: 180px; 
 input { background: var(--field); color: var(--field-ink); }
 input::placeholder { color: var(--field-hint); }
 
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
-.group { display: flex; align-items: center; gap: 4px; }
-.toolbar button { border-color: transparent; white-space: nowrap; }
-.icon { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 28px; padding: 3px 6px; }
+.toolbar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); }
+.toolbar select { flex: 0 1 auto; min-width: 72px; }
+.toolbar .filter { max-width: 220px; }
+.group { display: flex; align-items: center; gap: var(--space-1); }
+.icon { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: var(--control); border-color: transparent; white-space: nowrap; }
+.icon:has(> .icon-drawing:only-child) { padding: 0; }
+.icon-drawing { flex: none; }
 .icon-drawing path { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.more { position: relative; }
+.more .icon-drawing path { stroke-width: 2; }
+.more.has-filter::after { content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: var(--round); background: var(--own); }
 .count:empty { display: none; }
 .count { font-size: var(--text-s); font-variant-numeric: tabular-nums; }
 .waits-pull { color: var(--waits-pull); }
 .waits-push { color: var(--waits-push); }
 .working .icon-drawing { animation: working var(--busy) ease-in-out infinite alternate; }
 @keyframes working { to { opacity: .25; } }
-.toolbar .icon[aria-pressed="true"] { background: var(--on); color: var(--on-ink); border-color: var(--on-edge); }
 .to-top { position: absolute; right: 24px; bottom: 16px; background: var(--surface); border-color: var(--surface-edge); box-shadow: var(--shadow); }
-.search { display: flex; flex: 1 1 200px; max-width: 560px; margin-right: auto; align-items: center; gap: 6px; }
+.search { display: flex; flex: 1 1 120px; max-width: 560px; min-width: 0; margin-right: auto; align-items: center; gap: 6px; }
 .search input { flex: 1; min-width: 120px; }
 .notice { padding: 6px 12px; border-bottom: 1px solid var(--line); white-space: pre-wrap; }
 .notice.error { color: var(--error); }
@@ -188,6 +193,14 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; text-align: cent
 .menu hr { width: 100%; margin: var(--space-1) 0; border: 0; border-top: 1px solid var(--line); }
 .code-text { font-family: var(--mono); font-size: var(--text-s); }
 
+/* One tooltip for the whole page. Over commits the pointer goes through it, so it never blocks the next row. */
+.tooltip { position: fixed; z-index: 11; max-width: 380px; padding: var(--space-2) var(--space-3); border: 1px solid var(--surface-edge); border-radius: var(--corner-l); background: var(--surface); box-shadow: var(--shadow); overflow-wrap: anywhere; line-height: 1.45; }
+.tooltip.passes-through { pointer-events: none; }
+.tooltip p { margin: 0; }
+.tooltip p + p { margin-top: var(--space-1); }
+.tooltip-title { font-weight: var(--bold); }
+.tooltip-title kbd { margin-left: var(--space-2); font-weight: 400; }
+
 /* Opening and closing. Closing is the same movement in reverse, and display waits for its end. */
 .moves { transition: opacity var(--open), transform var(--open), display var(--open), overlay var(--open); transition-behavior: allow-discrete; }
 .moves[hidden], dialog.moves:not([open]) { opacity: 0; transform: var(--from, none); pointer-events: none; transition-duration: var(--close); }
@@ -209,6 +222,7 @@ aside.moves { --from: translateY(100%); }
   .file-pane { grid-column: 1; min-width: 0; min-height: 0; border-left: 0; }
   .commit-info + .file-pane { border-left: 0; border-top: 1px solid var(--line); }
   .diff { grid-area: 1 / 2 / -1 / 3; }
+  .toolbar .word { display: none; }
   :root { --columns: var(--graph-width) minmax(120px, 1fr) 90px; }
   .cell.author, .cell.stat, .cell.sha { display: none; }
 }

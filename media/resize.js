@@ -1,4 +1,5 @@
 import { el } from './dom.js';
+import { buttonTip } from './texts.js';
 
 const KEY_STEP = 40;
 const MIN_HEIGHT = 160;
@@ -6,7 +7,7 @@ const MIN_ABOVE = 120; // the commit list always keeps a few rows
 
 /** A line above the panel that changes its height. Drag it, or use the arrow keys. */
 export function resizeHandle(panel, { height, onChange }) {
-  const handle = el('div', { class: 'resize', role: 'separator', tabindex: '0', 'aria-orientation': 'horizontal', 'aria-label': 'Resize commit details', title: 'Drag to resize' });
+  const handle = el('div', { class: 'resize', role: 'separator', tabindex: '0', 'aria-orientation': 'horizontal', 'aria-label': 'Resize commit details', tip: buttonTip('resize') });
   const set = (wanted) => {
     const most = panel.parentElement.clientHeight - MIN_ABOVE;
     const next = Math.round(Math.max(MIN_HEIGHT, Math.min(wanted, most)));

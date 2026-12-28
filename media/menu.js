@@ -1,6 +1,7 @@
 import { el } from './dom.js';
 import { icon } from './icons.js';
 import { show } from './motion.js';
+import { menuTip } from './texts.js';
 
 const EDGE = 4; // the smallest gap to the edge of the page, and between a menu and its button
 
@@ -17,15 +18,15 @@ export function closeMenu() {
   returnTo?.focus();
 }
 
-function menuItem(item) {
+function menuItem(item, hasChecks) {
   if (item === '-') return el('hr');
   if (item.heading) return el('p', { class: 'menu-heading quiet' }, item.heading);
   const canCheck = item.checked !== undefined;
   return el('button', {
-    role: canCheck ? 'menuitemcheckbox' : 'menuitem', 'aria-checked': canCheck ? String(item.checked) : null, tabindex: '-1',
+    role: canCheck ? 'menuitemcheckbox' : 'menuitem', 'aria-checked': canCheck ? String(item.checked) : null, tabindex: '-1', tip: item.tip && { ...item.tip, side: true },
     onclick: () => { closeMenu(); item.run(); },
   },
-  canCheck && el('span', { class: 'menu-check' }, item.checked && icon('check')),
+  hasChecks && el('span', { class: 'menu-check' }, item.checked && icon('check')),
   el('span', { class: `menu-label${item.isCode ? ' code-text' : ''}` }, item.label),
   item.detail && el('span', { class: 'menu-detail quiet' }, item.detail),
   item.icon && icon(item.icon));
@@ -45,12 +46,12 @@ function placeMenu({ x, y, beside }) {
 
 /**
  * place: { x, y }, or { beside } to open next to a button without covering it.
- * items: '-' for a line, { heading }, or { label, run, checked, detail, icon, isCode }
+ * items: '-' for a line, { heading }, or { label, run, tip, checked, detail, icon, isCode }
  */
 export function openMenu(place, items, returnTo = place.beside) {
   open = { returnTo, beside: place.beside };
   node.setAttribute('role', 'menu');
-  node.replaceChildren(...items.map(menuItem));
+  node.replaceChildren(...items.map((item) => menuItem(item, items.some(({ checked }) => checked !== undefined))));
   node.style.maxHeight = place.beside ? `${Math.max(place.beside.getBoundingClientRect().top, innerHeight - place.beside.getBoundingClientRect().bottom) - 2 * EDGE}px` : '';
   show(node, true);
   placeMenu(place);
@@ -75,34 +76,31 @@ addEventListener('blur', closeMenu);
 /** For a button that opens a menu and closes it again. */
 export const toggleMenu = (button, items) => (open?.beside === button ? closeMenu() : openMenu({ beside: button }, items));
 
+/** One Git action, with the explanation of what it does. */
+const action = (act, name, label, target) => ({ label, tip: menuTip(name, label.replace('…', '')), run: () => act(name, target) });
+
 export function menuItems(row, refs, act, copy) {
-  if (row.sha === 'WIP') return [{ label: 'Stash All Changes…', run: () => act('stashSave') }];
+  if (row.sha === 'WIP') return [action(act, 'stashSave', 'Stash All Changes…')];
   const { sha } = row;
   const copies = [
-    { label: 'Copy Commit ID', run: () => copy(sha) },
-    { label: 'Copy Message', run: () => copy(row.subject) },
+    { label: 'Copy Commit ID', tip: menuTip('copyId', 'Copy Commit ID'), run: () => copy(sha) },
+    { label: 'Copy Message', tip: menuTip('copyMessage', 'Copy Message'), run: () => copy(row.subject) },
   ];
-  if (row.stash) {
-    return [
-      { label: 'Apply Stash', run: () => act('stashApply', { sha }) },
-      { label: 'Delete Stash…', run: () => act('stashDrop', { sha }) }, '-', ...copies,
-    ];
-  }
-  const others = refs.filter((ref) => !ref.current);
-  const perRef = others.flatMap((ref) => [
-    { label: `Check Out ${ref.name}`, run: () => act('checkoutRef', { ref: ref.full }) },
-    ...(ref.kind === 'tag' ? [] : [{ label: `Merge ${ref.name} into Current…`, run: () => act('merge', { ref: ref.full }) }]),
-    ...(ref.kind === 'branch' ? [{ label: `Delete ${ref.name}…`, run: () => act('deleteBranch', { ref: ref.full }) }] : []),
+  if (row.stash) return [action(act, 'stashApply', 'Apply Stash', { sha }), action(act, 'stashDrop', 'Delete Stash…', { sha }), '-', ...copies];
+  const perRef = refs.filter((ref) => !ref.current).flatMap((ref) => [
+    action(act, 'checkoutRef', `Check Out ${ref.name}`, { ref: ref.full }),
+    ...(ref.kind === 'tag' ? [] : [action(act, 'merge', `Merge ${ref.name} into Current…`, { ref: ref.full })]),
+    ...(ref.kind === 'branch' ? [action(act, 'deleteBranch', `Delete ${ref.name}…`, { ref: ref.full })] : []),
   ]);
   return [
     ...perRef, ...(perRef.length ? ['-'] : []),
-    { label: 'Check Out Commit…', run: () => act('checkoutCommit', { sha }) },
-    { label: 'New Branch Here…', run: () => act('createBranch', { sha }) },
-    { label: 'New Tag Here…', run: () => act('createTag', { sha }) }, '-',
-    { label: 'Cherry-Pick onto Current Branch…', run: () => act('cherryPick', { sha }) },
-    { label: 'Cherry-Pick onto Another Branch…', run: () => act('pickOntoBranch', { sha }) },
-    { label: 'Revert…', run: () => act('revert', { sha }) },
-    { label: 'Rebase Current Branch onto This…', run: () => act('rebase', { sha }) },
-    { label: 'Reset Current Branch to This…', run: () => act('reset', { sha }) }, '-', ...copies,
+    action(act, 'checkoutCommit', 'Check Out Commit…', { sha }),
+    action(act, 'createBranch', 'New Branch Here…', { sha }),
+    action(act, 'createTag', 'New Tag Here…', { sha }), '-',
+    action(act, 'cherryPick', 'Cherry-Pick onto Current Branch…', { sha }),
+    action(act, 'pickOntoBranch', 'Cherry-Pick onto Another Branch…', { sha }),
+    action(act, 'revert', 'Revert…', { sha }),
+    action(act, 'rebase', 'Rebase Current Branch onto This…', { sha }),
+    action(act, 'reset', 'Reset Current Branch to This…', { sha }), '-', ...copies,
   ];
 }

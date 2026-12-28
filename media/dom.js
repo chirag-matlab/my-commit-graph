@@ -1,9 +1,13 @@
+/** What the tooltip of an element says. See tooltip.js. */
+export const tips = new WeakMap();
+
 /** Create an element. Text is always set as text, never as HTML. */
 export function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {
     if (value === undefined || value === null || value === false) continue;
-    if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    if (key === 'tip') tips.set(node, value);
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
     else if (key === 'class') node.className = value;
     else node.setAttribute(key, value === true ? '' : value);
   }

@@ -1,6 +1,9 @@
 import { el } from './dom.js';
 import { ROW_HEIGHT, renderRow, graphWidth } from './rows.js';
 import { icon } from './icons.js';
+import { toolbar } from './toolbar.js';
+import { buttonTip, menuTip } from './texts.js';
+import { startTooltips } from './tooltip.js';
 import { listenForKeys } from './keys.js';
 import { letCommitsBeDragged } from './drag.js';
 import { openMenu, menuItems } from './menu.js';
@@ -32,7 +35,8 @@ let drawnRange;
 let filesAs = 'list';
 let openedFile = null;  // { key, path, from } of the file whose changes are shown
 let diffRequest = 0;
-let track = ''; // how the current branch differs from its remote, as in "ahead 1, behind 9"
+let hasFork = false;    // the start of the shown branch is known
+let repoTotal = 1;
 const cachedDetails = new Map();
 const busy = new Set();
 let frame;
@@ -43,30 +47,19 @@ const copy = (text) => { send('copy', { text }); say('Copied.'); };
 const save = (change) => { Object.assign(saved, change); vscode.setState(saved); };
 
 // ---- page ----
-const repoPicker = el('select', { 'aria-label': 'Repository', hidden: true, onchange: () => { save({ repo: repoPicker.value, filter: 'all', limit: PAGE }); reset(); load(); } });
-const reposButton = el('button', { hidden: true, class: 'icon', title: 'Choose which repositories to show (r)', 'aria-label': 'Choose repositories', onclick: () => send('chooseRepos') }, icon('repos'));
-const filterPicker = el('select', { 'aria-label': 'Branches to show', onchange: () => setFilter(filterPicker.value) });
-const mineButton = el('button', {
-  class: 'icon', 'aria-pressed': 'false', 'aria-label': 'My branch commits', title: 'My branch commits: only those made since this branch was created (m)',
-  onclick: () => { explainNoStart = saved.filter !== 'current'; setFilter(explainNoStart ? 'current' : 'all'); },
-}, icon('branch'));
-const mergesButton = el('button', {
-  class: 'icon', 'aria-pressed': 'false', hidden: true, 'aria-label': 'Hide merges', title: 'Hide merge commits (h)',
-  onclick: () => {
-    save({ hideMerges: !saved.hideMerges });
-    mergesButton.setAttribute('aria-pressed', String(saved.hideMerges));
-    load();
-    runSearch();
-  },
-}, icon('hideMerges'));
-const topButton = el('button', { class: 'to-top icon moves', hidden: true, title: 'Go to the newest commit (t)', onclick: () => { if (view.rows.length) select(view.rows[0].sha); } }, icon('up'), 'Top');
-const searchBox = el('input', { type: 'search', placeholder: 'Search commits', title: 'Press / to search. Text or commit ID. Also author:ann, file:app.js, change:code', 'aria-label': 'Search commits', oninput: () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, SEARCH_DELAY_MS); } });
-const matchCount = el('span', { class: 'quiet', role: 'status' });
-const previous = el('button', { class: 'icon', 'aria-label': 'Previous match', title: 'Previous match (N)', hidden: true, onclick: () => stepMatch(-1) }, icon('up'));
-const next = el('button', { class: 'icon', 'aria-label': 'Next match', title: 'Next match (n)', hidden: true, onclick: () => stepMatch(1) }, icon('down'));
-const GIT_BUTTONS = { fetch: ['Fetch (f)', 'Fetching…', 'Fetch finished.'], pull: ['Pull', 'Pulling…', 'Pull finished.'], push: ['Push', 'Pushing…', 'Push finished.'] };
-const gitButtons = Object.fromEntries(Object.keys(GIT_BUTTONS).map((name) =>
-  [name, el('button', { class: 'icon', onclick: () => { setGitBusy(name, true); act(name); } }, icon(name), el('span', { class: 'count' }))]));
+const tools = toolbar({
+  repo: (repo) => { save({ repo, filter: 'all', limit: PAGE }); reset(); load(); },
+  filter: (filter) => setFilter(filter),
+  mine: toggleMine,
+  merges: toggleMerges,
+  repos: () => send('chooseRepos'),
+  keys: () => openHelp(),
+  git: (name) => { tools.setGitBusy(name, true); act(name); },
+  search: () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, SEARCH_DELAY_MS); },
+  step: (step) => stepMatch(step),
+});
+const { searchBox } = tools;
+const topButton = el('button', { class: 'to-top icon moves', hidden: true, tip: buttonTip('top'), onclick: () => { if (view.rows.length) select(view.rows[0].sha); } }, icon('up'), 'Top');
 const bar = el('div', { class: 'progress moves', role: 'progressbar', 'aria-label': 'Loading', hidden: true });
 const notice = el('div', { class: 'notice moves', role: 'status', hidden: true });
 const canvas = el('div', { class: 'canvas' }, el('p', { class: 'first-load', role: 'status' }, 'Loading commits…'));
@@ -77,11 +70,7 @@ const detailsHandle = resizeHandle(details, { height: saved.detailsHeight, onCha
 const heading = (name, label) => el('div', { class: `cell ${name}` }, label);
 
 document.getElementById('app').append(
-  el('div', { class: 'toolbar' },
-    el('div', { class: 'group' }, repoPicker, reposButton, filterPicker),
-    el('div', { class: 'group' }, mineButton, mergesButton),
-    el('div', { class: 'search' }, searchBox, matchCount, previous, next),
-    el('div', { class: 'group' }, ...Object.values(gitButtons))),
+  tools.node,
   bar,
   notice,
   el('main', {},
@@ -97,31 +86,13 @@ function setBusy(what, isBusy) {
   show(bar, busy.size > 0);
 }
 
-/** Only one of fetch, pull and push can run at a time. */
-function setGitBusy(name, isBusy) {
-  for (const button of Object.values(gitButtons)) button.disabled = isBusy;
-  gitButtons[name].classList.toggle('working', isBusy);
-  labelGitButton(name);
-}
-
-/** The number is how many commits wait to be pulled or pushed. */
-function labelGitButton(name) {
-  const button = gitButtons[name];
-  const [label, working] = GIT_BUTTONS[name];
-  const word = { pull: 'behind', push: 'ahead' }[name];
-  const count = (word && track.match(new RegExp(`${word} (\\d+)`))?.[1]) ?? '';
-  const text = button.classList.contains('working') ? working : count ? `${label}: ${count} waiting` : label;
-  button.title = text;
-  button.setAttribute('aria-label', text);
-  button.lastChild.textContent = count;
-  button.classList.toggle(`waits-${name}`, Boolean(count));
-}
+const GIT_DONE = { fetch: 'Fetch finished.', pull: 'Pull finished.', push: 'Push finished.' };
 
 function showDone({ request: finishedRequest, name, finished }) {
   setBusy(finishedRequest, false);
-  if (!Object.hasOwn(GIT_BUTTONS, name ?? '')) return;
-  setGitBusy(name, false);
-  if (finished) say(GIT_BUTTONS[name][2]);
+  if (!Object.hasOwn(GIT_DONE, name ?? '')) return;
+  tools.setGitBusy(name, false);
+  if (finished) say(GIT_DONE[name]);
 }
 
 let noticeTimer;
@@ -138,9 +109,21 @@ function say(text, isError = false) {
 // ---- loading ----
 function setFilter(filter) {
   save({ filter, limit: PAGE });
-  filterPicker.value = filter;
-  mineButton.setAttribute('aria-pressed', String(filter === 'current'));
+  tools.update({ filter });
   list.scrollTop = 0;
+  load();
+  runSearch();
+}
+
+function toggleMine() {
+  explainNoStart = saved.filter !== 'current';
+  setFilter(explainNoStart ? 'current' : 'all');
+}
+
+function toggleMerges() {
+  if (!hasFork) return;
+  save({ hideMerges: !saved.hideMerges });
+  tools.update({ hideMerges: saved.hideMerges });
   load();
   runSearch();
 }
@@ -169,7 +152,7 @@ function reset() {
   cachedDetails.clear();
   Object.assign(view, { selected: null, base: null, matches: null, stats: {} });
   searchBox.value = '';
-  matchCount.textContent = '';
+  tools.setMatches('', false);
   show(details, false);
   closeFile();
   list.scrollTop = 0;
@@ -192,24 +175,11 @@ function showGraph({ graph, repo, repos, repoCount, filesAs: remembered, select:
   view.refsBySha = Map.groupBy(graph.refs.map((ref) => ({ ...ref, isCopy: ref.sha in view.copies })), (ref) => shownSha(ref.sha));
   if (view.base && !view.indexBySha.has(view.base)) view.base = null;
 
-  repoPicker.replaceChildren(...repos.map(({ root, name }) => el('option', { value: root, title: root }, name)));
-  repoPicker.value = repo;
-  repoPicker.hidden = repos.length < 2;
-  reposButton.hidden = repoCount < 2;
-  const group = (label, kind) => {
-    const refs = graph.refs.filter((ref) => ref.kind === kind);
-    return refs.length ? el('optgroup', { label }, ...refs.map((ref) => el('option', { value: ref.full }, ref.name))) : null;
-  };
-  filterPicker.replaceChildren(...[el('option', { value: 'all' }, 'All branches'), el('option', { value: 'current' }, `Current: ${graph.head.branch ?? 'no branch'}`),
-    group('Branches', 'branch'), group('Remotes', 'remote'), group('Tags', 'tag')].filter(Boolean));
-  filterPicker.value = filter;
-  mineButton.setAttribute('aria-pressed', String(filter === 'current'));
-  mergesButton.hidden = !graph.fork;
-  mergesButton.setAttribute('aria-pressed', String(saved.hideMerges));
+  hasFork = Boolean(graph.fork);
+  repoTotal = repoCount;
+  tools.update({ repos, repo, repoCount, refs: graph.refs, head: graph.head, filter, hasFork, hideMerges: saved.hideMerges });
   if (explainNoStart && !graph.fork) say('No start point found for this branch, so its full history is shown.');
   explainNoStart = false;
-  track = graph.refs.find((ref) => ref.current)?.track ?? '';
-  Object.keys(gitButtons).forEach(labelGitButton);
 
   document.documentElement.style.setProperty('--graph-width', `${graphWidth(graph.rows)}px`);
   canvas.style.height = `${view.rows.length * ROW_HEIGHT}px`;
@@ -363,8 +333,8 @@ function showDetails(data) {
     },
     openFile: showFile,
     fileMenu: (from, file, event) => openMenu({ x: event.clientX, y: event.clientY }, [
-      { label: 'Open Changes in Editor Tab', run: () => openInTab(from, file) },
-      { label: 'Open File in Editor Tab', run: () => { setBusy('openOnDisk', true); send('openOnDisk', { path: file.path }); } },
+      { label: 'Open Changes in Editor Tab', tip: menuTip('openChanges', 'Open Changes in Editor Tab'), run: () => openInTab(from, file) },
+      { label: 'Open File in Editor Tab', tip: menuTip('openFile', 'Open File in Editor Tab'), run: () => { setBusy('openOnDisk', true); send('openOnDisk', { path: file.path }); } },
     ], event.currentTarget),
   }));
   if (!opened) return;
@@ -431,8 +401,7 @@ function showResults({ query, shas }) {
 function showMatchCount() {
   const order = [...(view.matches ?? [])]; // newest first
   const at = order.indexOf(view.selected);
-  matchCount.textContent = view.matches ? (order.length ? `${at >= 0 ? `${at + 1} of ` : ''}${order.length} found` : 'No matches') : '';
-  previous.hidden = next.hidden = !order.length;
+  tools.setMatches(view.matches ? (order.length ? `${at >= 0 ? `${at + 1} of ` : ''}${order.length} found` : 'No matches') : '', order.length > 0);
 }
 
 function stepMatch(step) {
@@ -501,23 +470,21 @@ list.addEventListener('keydown', (event) => {
   } else return;
   event.preventDefault();
 });
-searchBox.addEventListener('keydown', (event) => { if (event.key === 'Enter') stepMatch(event.shiftKey ? -1 : 1); });
 addEventListener('keydown', (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key === 'f') { event.preventDefault(); searchBox.select(); }
   else if (event.key === 'Escape' && !details.hidden && !event.target.closest('dialog')) closeDetails();
 });
 
-const press = (button) => () => { if (!button.hidden && !button.disabled) button.click(); };
-listenForKeys([
-  { key: 'm', label: 'My branch commits on or off', run: press(mineButton) },
-  { key: 'h', label: 'Hide merges on or off (one branch only)', run: press(mergesButton) },
+const { openHelp } = listenForKeys([
+  { key: 'm', label: 'My branch commits on or off', run: toggleMine },
+  { key: 'h', label: 'Hide merges on or off (one branch only)', run: toggleMerges },
   { key: 't', label: 'Go to the newest commit', run: () => topButton.click() },
   { key: '/', label: 'Search', run: () => searchBox.select() },
   { key: 'n', label: 'Next match', run: () => stepMatch(1) },
   { key: 'N', label: 'Previous match', run: () => stepMatch(-1) },
-  { key: 'b', label: 'Choose a branch', run: () => filterPicker.focus() },
-  { key: 'r', label: 'Choose repositories', run: press(reposButton) },
-  { key: 'f', label: 'Fetch', run: press(gitButtons.fetch) },
+  { key: 'b', label: 'Choose a branch', run: () => tools.focusFilter() },
+  { key: 'r', label: 'Choose repositories', run: () => { if (repoTotal > 1) send('chooseRepos'); } },
+  { key: 'f', label: 'Fetch', run: () => tools.node.querySelector('.fetch').click() },
   { key: 'l', label: 'Files as list or tree', run: () => details.querySelector('.view-as')?.click() },
   { key: 'c', label: 'Copy the commit ID', run: () => { if (view.selected && view.selected !== 'WIP') copy(view.selected); } },
 ]);
@@ -564,4 +531,5 @@ addEventListener('message', ({ data }) => {
     case 'error': showError(data); break;
   }
 });
+startTooltips();
 load();

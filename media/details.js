@@ -1,6 +1,7 @@
 import { el, ago, fullDate, writtenOn, shortSha, avatar } from './dom.js';
 import { fileTree, countFiles } from './files.js';
 import { icon } from './icons.js';
+import { buttonTip } from './texts.js';
 
 const STATUS = { A: 'Added', M: 'Modified', D: 'Deleted', R: 'Renamed', C: 'Copied', T: 'Type changed', U: 'Conflict' };
 
@@ -8,11 +9,11 @@ function fileButton(file, details, { openFile, fileMenu }, showFolder = true) {
   const cut = file.path.lastIndexOf('/') + 1;
   const title = file.oldPath === file.path ? file.path : `${file.oldPath} → ${file.path}`;
   return el('li', {}, el('button', {
-    class: `file file-${file.status}`, title, 'data-path': file.path,
+    class: `file file-${file.status}`, tip: { title, onlyIfCut: true }, 'data-path': file.path,
     onclick: () => openFile(details, file),
     oncontextmenu: (event) => { event.preventDefault(); fileMenu(details, file, event); },
   },
-    el('span', { class: `status status-${file.status}`, title: STATUS[file.status], 'aria-label': STATUS[file.status] }, file.status),
+    el('span', { class: `status status-${file.status}`, tip: { title: STATUS[file.status] }, 'aria-label': STATUS[file.status] }, file.status),
     el('span', { class: 'name' }, file.path.slice(cut)),
     el('span', { class: 'folder' }, showFolder ? file.path.slice(0, cut) : ''),
     file.added !== null && file.status !== 'D' && el('span', { class: 'plus' }, `+${file.added}`),
@@ -22,7 +23,7 @@ function fileButton(file, details, { openFile, fileMenu }, showFolder = true) {
 function treeItems(folder, details, actions) {
   return [
     ...folder.folders.map((inner) => el('li', {}, el('details', { open: true },
-      el('summary', { title: inner.name }, icon('chevron'), el('span', { class: 'name' }, inner.name), el('span', { class: 'quiet' }, String(countFiles(inner)))),
+      el('summary', { 'data-name': inner.name, tip: { title: inner.name, onlyIfCut: true } }, icon('chevron'), el('span', { class: 'name' }, inner.name), el('span', { class: 'quiet' }, String(countFiles(inner)))),
       el('ul', {}, ...treeItems(inner, details, actions))))),
     ...folder.files.map((file) => fileButton(file, details, actions, false)),
   ];
@@ -31,7 +32,7 @@ function treeItems(folder, details, actions) {
 /** One button, as in Source Control: it shows the current view, and a click changes to the other one. */
 export function viewAsButton(filesAs, setFilesAs) {
   const [label, other] = filesAs === 'tree' ? ['View as List', 'list'] : ['View as Tree', 'tree'];
-  return el('button', { class: 'icon view-as', title: label, 'aria-label': label, onclick: () => setFilesAs(other) }, icon(filesAs));
+  return el('button', { class: 'icon view-as', tip: buttonTip(filesAs), 'aria-label': label, onclick: () => setFilesAs(other) }, icon(filesAs));
 }
 
 /** details is handed back to the actions, so they know what the files belong to. */
@@ -45,7 +46,7 @@ function commitInfo(details, select) {
   return el('div', { class: 'commit-info' },
     el('div', { class: 'message-box', tabindex: '0', role: 'region', 'aria-label': 'Commit message' },
       el('p', { class: 'full-subject' }, subject), body && el('pre', {}, body)),
-    el('p', { class: 'person', title: fullDate(details.commitTime) },
+    el('p', { class: 'person', tip: { title: details.author, text: details.email, note: fullDate(details.commitTime) } },
       avatar(details.author), el('span', {}, details.author), el('span', { class: 'quiet' }, ago(details.commitTime))),
     writtenOn(details.time, details.commitTime) && el('p', { class: 'quiet' }, writtenOn(details.time, details.commitTime)),
     details.committer !== details.author
@@ -58,7 +59,7 @@ function commitInfo(details, select) {
 export function renderPending(row, { close, diffPane }) {
   return [
     el('header', {}, el('h2', {}, row.sha === 'WIP' ? 'Uncommitted changes' : shortSha(row.sha)),
-      el('button', { class: 'icon', 'aria-label': 'Close details', title: 'Close (Esc)', onclick: close }, icon('close'))),
+      el('button', { class: 'icon', 'aria-label': 'Close details', tip: buttonTip('close'), onclick: close }, icon('close'))),
     el('div', { class: 'details-body' },
       row.sha !== 'WIP' && el('div', { class: 'commit-info' }, el('div', { class: 'message-box' }, el('p', { class: 'full-subject' }, row.subject))),
       el('div', { class: 'file-pane' }, el('div', { class: 'files-head' }, el('h3', { class: 'quiet', role: 'status' }, 'Loading files…'))),
@@ -76,7 +77,7 @@ export function renderDetails(details, { close, copy, select, openFile, fileMenu
   return [
     el('header', {}, el('h2', {}, title),
       isCommit && el('button', { onclick: () => copy(details.sha) }, 'Copy ID'),
-      el('button', { class: 'icon', 'aria-label': 'Close details', title: 'Close (Esc)', onclick: close }, icon('close'))),
+      el('button', { class: 'icon', 'aria-label': 'Close details', tip: buttonTip('close'), onclick: close }, icon('close'))),
     el('div', { class: 'details-body' },
       isCommit && commitInfo(details, select),
       el('div', { class: 'file-pane' },
