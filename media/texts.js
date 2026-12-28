@@ -18,6 +18,7 @@ const BUTTONS = {
   top: { title: 'Go to the newest commit', key: 't' },
   close: { title: 'Close', key: 'Esc' },
   copyId: { title: 'Copy the commit ID', key: 'c', text: 'Copies the full ID.' },
+  copyThisId: { title: 'Copy this ID', text: 'Copies the full ID.' },
   copies: { title: 'Same work, stored more than once', text: 'Shows the ID and branch of each commit.', note: 'A cherry-pick or a rebase makes such copies.' },
   list: { title: 'Files as a list', key: 'l', text: 'Click to show them in folders.' },
   tree: { title: 'Files in folders', key: 'l', text: 'Click to show them as a list.' },
@@ -40,7 +41,7 @@ export function buttonTip(name, { waiting, alsoWaiting } = {}) {
     return {
       title: 'Push',
       text: waiting ? `Sends your ${commits(waiting)} to the remote, so your team can see ${waiting === 1 ? 'it' : 'them'}.` : 'Sends your commits to the remote, so your team can see them.',
-      note: 'You confirm first. Your files do not change.',
+      note: alsoWaiting && waiting ? 'Git refuses until you have the new commits from the remote.' : 'You confirm first. Your files do not change.',
     };
   }
   return BUTTONS[name];
@@ -63,7 +64,7 @@ const MENU = {
   stashDrop: { text: 'Deletes these saved changes.', note: 'You confirm first. This cannot be undone.' },
   copyId: { text: 'Copies the full ID of this commit.' },
   copyMessage: { text: 'Copies the first line of the message.' },
-  openChanges: { text: 'Opens what this commit changed in the file.' },
+  openChanges: { text: 'Opens the changes of this file side by side.' },
   openFile: { text: 'Opens the file as it is now.' },
   copyPath: { text: 'Copies the path of the file inside the project.' },
 };

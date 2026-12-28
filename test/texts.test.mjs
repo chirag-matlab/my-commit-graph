@@ -15,3 +15,8 @@ test('Pull and Push say how many commits wait, and leave out a number that is no
   assert.equal(buttonTip('push', { waiting: 1 }).text, 'Sends your 1 commit to the remote, so your team can see it.');
   assert.doesNotMatch(buttonTip('pull', {}).text + buttonTip('push', {}).text, /\d|undefined/);
 });
+
+test('Push does not promise success when the remote has commits you do not have', () => {
+  assert.equal(buttonTip('push', { waiting: 1, alsoWaiting: 1 }).note, 'Git refuses until you have the new commits from the remote.');
+  assert.equal(buttonTip('push', { waiting: 1, alsoWaiting: 0 }).note, 'You confirm first. Your files do not change.');
+});

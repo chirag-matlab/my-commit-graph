@@ -73,3 +73,39 @@ test('a checked-out commit that is not loaded yet colours nothing', async (t) =>
   assert.deepEqual(graph.rows.map((row) => row.own), [false]);
   assert.deepEqual(own(await load()), ['m1']);
 });
+
+test('a branch that only followed main by fast-forward has no commits of its own', async (t) => {
+  const { g, commit, load } = start(t);
+  g('checkout', '-qb', 'late', 'main'); g('checkout', '-q', 'main'); commit('m3'); commit('m4');
+  g('checkout', '-q', 'late'); g('merge', '-q', '--ff-only', 'main');
+  assert.deepEqual(own(await load()), ['m4']);
+  commit('l1');
+  assert.deepEqual(own(await load()), ['l1'], 'work of main never counts as work of the branch');
+});
+
+test('a branch that main took over by fast-forward has no commits of its own', async (t) => {
+  const { g, commit, load } = start(t);
+  g('checkout', '-qb', 'late', 'main'); commit('l1'); commit('l2');
+  g('checkout', '-q', 'main'); g('merge', '-q', '--ff-only', 'late'); g('checkout', '-q', 'late');
+  assert.deepEqual(own(await load()), ['l2']);
+});
+
+test('your branch keeps its colour when its newest commit does the same work as an older one', async (t) => {
+  const { repo, g, write } = makeRepo(t);
+  write('a', '1'); g('add', '.'); g('commit', '-qm', 'base');
+  write('a', '2'); g('commit', '-qam', 'work');
+  const work = g('rev-parse', 'HEAD');
+  g('revert', '--no-edit', 'HEAD'); g('update-ref', 'refs/remotes/origin/main', 'main');
+  g('cherry-pick', work);
+  const graph = await git.loadGraph(repo);
+  assert.ok(own(graph).includes('work'), own(graph).join());
+});
+
+test('a merge is known as a merge, also when only its own branch is shown', async (t) => {
+  const { g, load } = start(t);
+  g('merge', '-q', '--no-ff', '-m', 'take main', 'main');
+  for (const filter of ['all', 'current']) {
+    const graph = await load({ filter });
+    assert.deepEqual(graph.rows.filter((row) => row.isMerge).map((row) => row.subject), ['take main'], filter);
+  }
+});

@@ -60,7 +60,7 @@ test('a copy that is only on a remote branch has the remote name', async (t) => 
   g('update-ref', 'refs/remotes/origin/four', 'two');
   g('checkout', '-q', 'main'); g('branch', '-qD', 'two', 'three');
   const graph = await git.loadGraph(repo);
-  assert.deepEqual(Object.values(graph.copyNames ?? {}), ['origin/four']);
+  assert.deepEqual(Object.keys(graph.copies).map((sha) => graph.copyNames[sha]), ['origin/four']);
 });
 
 test('main is known as a main branch, also on the remote', async (t) => {
@@ -75,4 +75,17 @@ test('searching for the ID of a hidden copy finds it', async (t) => {
   g('checkout', '-q', 'main');
   const [copy] = Object.keys((await git.loadGraph(repo)).copies);
   assert.deepEqual(await git.search(repo, { query: copy.slice(0, 8) }), [copy]);
+});
+
+test('the commit that is shown also says its own branch, not the branch of a copy', async (t) => {
+  const { repo, g, write } = makeRepo(t);
+  const commit = (name) => { write(name, name); g('add', '.'); g('commit', '-qm', name); };
+  commit('base');
+  g('checkout', '-qb', 'stage'); g('checkout', '-qb', 'feat'); commit('fix');
+  g('checkout', '-q', 'stage'); g('cherry-pick', 'feat');
+  g('checkout', '-q', 'feat'); commit('more');
+  const graph = await git.loadGraph(repo);
+  const [[copy, shown]] = Object.entries(graph.copies);
+  assert.equal(graph.copyNames[shown], 'feat');
+  assert.equal(graph.copyNames[copy], 'stage');
 });

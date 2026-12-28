@@ -46,23 +46,21 @@ function findCopies(commits, lines, named) {
 }
 
 /**
- * Name the branch each copy is on. Everything above a copy is a copy too, so only branches that end in one matter.
- * A local name wins over a remote one, and then the branch whose newest commit is nearest.
+ * Name the branch each commit is on: the one whose first-parent line holds it. A local name wins over a remote one,
+ * and then the branch whose newest commit is nearest. Commits must be ordered children first.
  */
-function nameCopies(copies, commits, refs) {
-  const bySha = new Map(commits.map((commit) => [commit.sha, commit]));
+function nameCommits(commits, refs) {
   const found = new Map();
-  for (const ref of refs) {
-    if (ref.kind === 'tag') continue;
-    const isRemote = ref.kind === 'remote' ? 1 : 0;
-    let distance = 0;
-    for (let { sha } = ref; copies.has(sha); [sha] = bySha.get(sha).parents) {
-      const best = found.get(sha);
-      if (!best || isRemote - best.isRemote < 0 || (isRemote === best.isRemote && distance < best.distance)) found.set(sha, { name: ref.name, isRemote, distance });
-      distance++;
-    }
+  const offer = (sha, next) => {
+    const best = found.get(sha);
+    if (!best || next.isRemote < best.isRemote || (next.isRemote === best.isRemote && next.distance < best.distance)) found.set(sha, next);
+  };
+  for (const { sha, kind, name } of refs) if (kind !== 'tag') offer(sha, { name, isRemote: Number(kind === 'remote'), distance: 0 });
+  for (const { sha, parents } of commits) {
+    const own = found.get(sha);
+    if (own && parents.length) offer(parents[0], { ...own, distance: own.distance + 1 });
   }
   return new Map([...found].map(([sha, { name }]) => [sha, name]));
 }
 
-module.exports = { findCopies, nameCopies };
+module.exports = { findCopies, nameCommits };

@@ -2,7 +2,7 @@ import { el } from './dom.js';
 import { LOOKS, HEADING_HEIGHT, renderRow, renderHeading, graphWidth } from './rows.js';
 import { place } from './place.js';
 import { dayHeadings } from './days.js';
-import { copiesByCommit, labelsOf } from './labels.js';
+import { copiesByCommit } from './labels.js';
 import { icon } from './icons.js';
 import { toolbar } from './toolbar.js';
 import { buttonTip, menuTip } from './texts.js';
@@ -22,7 +22,7 @@ const PENDING_DELAY_MS = 120; // quick answers never show a loading state
 const MAX_CACHED_DETAILS = 300;
 const vscode = acquireVsCodeApi();
 const saved = { repo: null, filter: 'all', limit: PAGE, hideMerges: false, ...vscode.getState() };
-const view = { look: 'compact', rows: [], headings: null, place: place(null, 0, LOOKS.compact, 0), copies: {}, copiesBySha: new Map(), branches: [], indexBySha: new Map(), refsBySha: new Map(), stats: {}, head: {}, selected: null, base: null, matches: null };
+const view = { look: 'compact', rows: [], headings: null, place: place(null, 0, LOOKS.compact, 0), copies: {}, copyNames: {}, copiesBySha: new Map(), branches: [], indexBySha: new Map(), refsBySha: new Map(), stats: {}, head: {}, selected: null, base: null, matches: null };
 let hasMore = false;
 let request = 0;
 let loading = false;
@@ -44,6 +44,7 @@ const cachedDetails = new Map();
 const busy = new Set();
 let frame;
 let midnight;
+let arrangedOn;       // the day the headings were made for
 let litLine = null;    // the number of the grey line under the pointer
 
 const send = (type, data = {}) => vscode.postMessage({ type, ...data });
@@ -175,6 +176,8 @@ function showGraph({ graph, repo, repos, repoCount, filesAs: remembered, look, s
   view.indexBySha = new Map(graph.rows.map((row, i) => [row.sha, i]));
   view.look = look;
   view.copies = graph.copies;
+  view.copyNames = graph.copyNames;
+  const copiesBefore = view.copiesBySha.get(view.selected)?.length;
   view.copiesBySha = copiesByCommit(graph.copies, graph.copyNames);
   view.refsBySha = Map.groupBy(graph.refs.map((ref) => ({ ...ref, isCopy: ref.sha in view.copies })), (ref) => shownSha(ref.sha));
   if (view.base && !view.indexBySha.has(view.base)) view.base = null;
@@ -188,6 +191,8 @@ function showGraph({ graph, repo, repos, repoCount, filesAs: remembered, look, s
   document.documentElement.style.setProperty('--graph-width', `${graphWidth(graph.rows)}px`);
   arrange();
   if (!view.rows.length) say('No commits yet.');
+  const known = !details.hidden && !view.base && cachedDetails.get(view.selected);
+  if (known && copiesBefore !== view.copiesBySha.get(view.selected)?.length) showDetails(known);
   if (jumpTo) continueJump();
   else refreshUncommitted();
   if (stale && !loading) load({ quiet: true });
@@ -204,6 +209,7 @@ function refreshUncommitted() {
 /** Work out where the rows are. The day headings change at midnight, also when no commit does. */
 function arrange() {
   const now = new Date();
+  arrangedOn = now.toDateString();
   view.headings = view.look === 'timeline' ? dayHeadings(view.rows, now) : null;
   view.place = place(view.headings, view.rows.length, LOOKS[view.look], HEADING_HEIGHT);
   canvas.style.height = `${view.place.height}px`;
@@ -233,6 +239,7 @@ function draw({ onlyIfMoved = false } = {}) {
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(() => {
     frame = null;
+    if (arrangedOn !== new Date().toDateString()) arrange(); // a timer does not run while the computer sleeps
     const first = Math.max(0, view.place.indexAt(list.scrollTop) - OVERSCAN);
     const last = Math.min(view.rows.length, view.place.indexAt(list.scrollTop + list.clientHeight) + 1 + OVERSCAN);
     show(topButton, list.scrollTop >= list.clientHeight);
@@ -321,7 +328,7 @@ function fillDetails(children) {
 /** What the title of the panel needs to know about a commit. */
 const knownAbout = (sha) => ({
   close: closeDetails, copy, copies: view.copiesBySha.get(sha) ?? [],
-  name: labelsOf(view.refsBySha.get(sha) ?? []).find((ref) => ref.kind !== 'tag')?.name ?? '',
+  name: view.copyNames[sha] ?? '',
 });
 
 /** Show a commit read before at once. Otherwise ask Git, and say so when it takes a moment. */
@@ -497,6 +504,8 @@ function pointAtLine(row) {
 list.addEventListener('pointermove', (event) => pointAtLine(rowAt(event)));
 list.addEventListener('pointerleave', () => pointAtLine(null));
 new ResizeObserver(() => draw()).observe(list);
+addEventListener('focus', () => draw());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) draw(); });
 list.addEventListener('click', (event) => {
   const row = rowAt(event);
   if (!row) return;
@@ -518,8 +527,9 @@ list.addEventListener('contextmenu', (event) => {
 });
 list.addEventListener('keydown', (event) => {
   const at = view.indexBySha.get(view.selected) ?? -1;
-  const page = Math.floor(list.clientHeight / LOOKS[view.look]) - 1;
-  const target = { ArrowDown: at + 1, ArrowUp: at - 1, PageDown: at + page, PageUp: at - page, Home: 0, End: view.rows.length - 1 }[event.key];
+  const page = list.clientHeight - 2 * LOOKS[view.look]; // one row of the page before stays in sight
+  const from = view.place.top(Math.max(at, 0));
+  const target = { ArrowDown: at + 1, ArrowUp: at - 1, PageDown: Math.max(at + 1, view.place.indexAt(from + page)), PageUp: Math.min(at - 1, view.place.indexAt(from - page)), Home: 0, End: view.rows.length - 1 }[event.key];
   if (target !== undefined && view.rows.length) select(view.rows[Math.min(Math.max(target, 0), view.rows.length - 1)].sha);
   else if (at >= 0 && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
     const box = list.getBoundingClientRect();

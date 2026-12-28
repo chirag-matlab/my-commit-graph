@@ -49,7 +49,7 @@ function label(ref, id, head) {
   const isOwnRemote = ref.kind === 'remote' && head.branch && ref.name.slice(ref.name.indexOf('/') + 1) === head.branch;
   return el('span', {
     class: `pill${ref.current ? ' current' : ''}${isOwnRemote ? ' own-remote' : ''}`, id, 'data-drop': ref.kind === 'branch' ? ref.full : null,
-    tip: { title: ref.name, text: ref.current ? 'The branch you are on.' : `${KINDS[ref.kind]}.`, note: ref.track && `Compared with the remote: ${ref.track}.`, passThrough: true },
+    tip: { title: ref.name, text: ref.current ? 'The branch you are on.' : `${KINDS[ref.kind]}.`, note: ref.track && (ref.track === 'gone' ? 'It was deleted on the remote.' : `Compared with the remote: ${ref.track}.`), passThrough: true },
   }, icon(ref.kind === 'tag' ? 'tag' : 'branch'), el('span', { class: 'pill-name' }, ref.name));
 }
 
@@ -58,9 +58,7 @@ function commitTip(row, view) {
   if (row.sha === 'WIP') return { title: row.subject, text: 'Work on this computer that is not in a commit yet.', passThrough: true };
   const copies = view.copiesBySha.get(row.sha) ?? [];
   const stats = view.stats[row.sha];
-  const isMerge = row.parents.length > 1;
   const id = (sha, name) => el('p', { class: 'commit-id' }, el('span', { class: 'code-text' }, shortSha(sha)), el('span', { class: 'quiet' }, name));
-  const shownName = labelsOf(view.refsBySha.get(row.sha) ?? []).find((ref) => ref.kind !== 'tag')?.name ?? '';
   const more = copies.length + 1 - COPIES_IN_TOOLTIP;
   const written = writtenOn(row.written, row.time);
   return {
@@ -69,11 +67,11 @@ function commitTip(row, view) {
     nodes: [
       written && el('p', {}, written),
       ...(copies.length
-        ? [el('p', { class: 'quiet' }, `Same work, stored as ${copies.length + 1} commits`), id(row.sha, shownName),
+        ? [el('p', { class: 'quiet' }, `Same work, stored as ${copies.length + 1} commits`), id(row.sha, view.copyNames[row.sha] ?? ''),
           ...copies.slice(0, COPIES_IN_TOOLTIP - 1).map(({ sha, name }) => id(sha, name)), more > 0 && el('p', { class: 'quiet' }, `and ${more} more`)]
         : [el('p', { class: 'commit-id' }, el('span', { class: 'quiet' }, 'Commit ID'), el('span', { class: 'code-text' }, shortSha(row.sha)))]),
     ],
-    note: isMerge && !row.stash ? 'Merge commit. Click to see its files.' : stats && linesChanged(stats),
+    note: row.isMerge ? 'Merge commit. Click to see its files.' : row.stash ? 'Stash. Click to see its files.' : stats && linesChanged(stats),
   };
 }
 

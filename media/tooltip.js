@@ -12,6 +12,7 @@ document.body.append(node);
 let item = null;     // what the pointer or the keyboard is on
 let openFor = null;  // the item the tooltip is open for
 let muted = null;    // an item that was clicked says nothing until the pointer leaves it
+let leftOn = null;   // what had the focus when the window lost it
 let pointer = { x: 0, y: 0 };
 let closedAt = -RECENT_MS;
 let waiting;
@@ -41,13 +42,17 @@ function fill({ title, key, text, note, nodes }) {
 
 function place(anchor, { side, passThrough }) {
   const box = anchor.getBoundingClientRect();
+  node.style.left = node.style.top = '0px'; // the old place would limit the width
   const { offsetWidth: width, offsetHeight: height } = node;
   let left = passThrough ? pointer.x + GAP : box.left;
   let top = box.bottom + GAP;
   if (side && box.right + GAP + width <= innerWidth - EDGE) [left, top] = [box.right + GAP, box.top];
   else if (side && box.left - GAP - width >= EDGE) [left, top] = [box.left - GAP - width, box.top];
-  else if (top + height > innerHeight - EDGE) top = box.top - GAP - height;
-  if (side) top = Math.min(top, innerHeight - EDGE - height);
+  else {
+    const { top: above, bottom } = (side && anchor.closest('.menu') || anchor).getBoundingClientRect(); // never over other menu items
+    top = bottom + GAP + height > innerHeight - EDGE && above - GAP - height >= EDGE ? above - GAP - height : bottom + GAP;
+  }
+  top = Math.min(top, innerHeight - EDGE - height);
   node.style.left = `${Math.max(EDGE, Math.min(left, innerWidth - width - EDGE))}px`;
   node.style.top = `${Math.max(EDGE, top)}px`;
 }
@@ -57,7 +62,7 @@ function open(anchor) {
   if (!tip) return;
   if (openFor && openFor !== anchor) openFor.removeAttribute('aria-describedby');
   openFor = anchor;
-  node.classList.toggle('passes-through', Boolean(tip.passThrough));
+  node.classList.toggle('passes-through', Boolean(tip.passThrough || tip.side));
   fill(tip);
   show(node, true);
   place(anchor, tip);
@@ -99,8 +104,7 @@ function pointAt(next) {
   item = next;
   clearTimeout(waiting);
   clearTimeout(leaving);
-  const passThrough = node.classList.contains('passes-through');
-  if (!next) { leaving = setTimeout(closeTooltip, passThrough ? 0 : LEAVE_MS); return; }
+  if (!next) { leaving = setTimeout(closeTooltip, node.classList.contains('passes-through') ? 0 : LEAVE_MS); return; }
   const wasOpen = closeTooltip();
   if (muted) return;
   const isRow = tipOf(next)?.passThrough;
@@ -126,7 +130,9 @@ export function startTooltips() {
   document.documentElement.addEventListener('pointerleave', () => pointAt(null));
   addEventListener('focusin', (event) => {
     const focused = itemAt(event.target);
-    if (!focused || focused !== event.target || !focused.matches(':focus-visible') || tipOf(focused)?.passThrough) return;
+    const isReturn = event.target === leftOn; // the window came back, the user did not move
+    leftOn = null;
+    if (!focused || isReturn || isSame(focused, muted) || focused !== event.target || !focused.matches(':focus-visible') || tipOf(focused)?.passThrough) return;
     item = focused;
     clearTimeout(waiting);
     open(focused);
@@ -134,7 +140,7 @@ export function startTooltips() {
   addEventListener('focusout', (event) => { if (event.target === openFor) closeTooltip(); });
   for (const type of ['pointerdown', 'contextmenu', 'dragstart']) addEventListener(type, silence, true);
   addEventListener('scroll', (event) => { if (!node.contains(event.target)) closeTooltip(); }, true);
-  addEventListener('blur', closeTooltip);
+  addEventListener('blur', () => { leftOn = document.activeElement; closeTooltip(); });
   addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && closeTooltip()) { // the first Esc closes only the tooltip
       event.preventDefault();

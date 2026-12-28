@@ -63,7 +63,7 @@ function copiesButton(sha, { copies, name, copy }) {
     class: 'copies', 'aria-haspopup': 'menu', tip: buttonTip('copies'),
     onclick: () => toggleMenu(button, [
       { heading: `Same work, stored as ${all.length} commits` },
-      ...all.map((one) => ({ label: shortSha(one.sha), isCode: true, detail: one.name, icon: 'copy', tip: buttonTip('copyId'), run: () => copy(one.sha) })),
+      ...all.map((one) => ({ label: shortSha(one.sha), isCode: true, detail: one.name, icon: 'copy', tip: buttonTip('copyThisId'), run: () => copy(one.sha) })),
     ]),
   }, `+${copies.length} ${copies.length === 1 ? 'copy' : 'copies'}`, icon('chevron'));
   return button;
