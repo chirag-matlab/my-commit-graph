@@ -7,6 +7,7 @@ import { openMenu, menuItems } from './menu.js';
 import { renderDetails, renderPending } from './details.js';
 import { renderDiff, renderNoDiff } from './diff.js';
 import { resizeHandle } from './resize.js';
+import { show } from './motion.js';
 
 const PAGE = 1000;
 const OVERSCAN = 12;
@@ -58,7 +59,7 @@ const mergesButton = el('button', {
     runSearch();
   },
 }, icon('hideMerges'));
-const topButton = el('button', { class: 'to-top icon', hidden: true, title: 'Go to the newest commit (t)', onclick: () => { if (view.rows.length) select(view.rows[0].sha); } }, icon('up'), 'Top');
+const topButton = el('button', { class: 'to-top icon moves', hidden: true, title: 'Go to the newest commit (t)', onclick: () => { if (view.rows.length) select(view.rows[0].sha); } }, icon('up'), 'Top');
 const searchBox = el('input', { type: 'search', placeholder: 'Search commits', title: 'Press / to search. Text or commit ID. Also author:ann, file:app.js, change:code', 'aria-label': 'Search commits', oninput: () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, SEARCH_DELAY_MS); } });
 const matchCount = el('span', { class: 'quiet', role: 'status' });
 const previous = el('button', { class: 'icon', 'aria-label': 'Previous match', title: 'Previous match (N)', hidden: true, onclick: () => stepMatch(-1) }, icon('up'));
@@ -66,11 +67,11 @@ const next = el('button', { class: 'icon', 'aria-label': 'Next match', title: 'N
 const GIT_BUTTONS = { fetch: ['Fetch (f)', 'Fetching…', 'Fetch finished.'], pull: ['Pull', 'Pulling…', 'Pull finished.'], push: ['Push', 'Pushing…', 'Push finished.'] };
 const gitButtons = Object.fromEntries(Object.keys(GIT_BUTTONS).map((name) =>
   [name, el('button', { class: 'icon', onclick: () => { setGitBusy(name, true); act(name); } }, icon(name), el('span', { class: 'count' }))]));
-const bar = el('div', { class: 'progress', role: 'progressbar', 'aria-label': 'Loading', hidden: true });
-const notice = el('div', { class: 'notice', role: 'status', hidden: true });
+const bar = el('div', { class: 'progress moves', role: 'progressbar', 'aria-label': 'Loading', hidden: true });
+const notice = el('div', { class: 'notice moves', role: 'status', hidden: true });
 const canvas = el('div', { class: 'canvas' }, el('p', { class: 'first-load', role: 'status' }, 'Loading commits…'));
 const list = el('div', { class: 'list', role: 'listbox', tabindex: '0', 'aria-label': 'Commits' }, canvas);
-const details = el('aside', { 'aria-label': 'Commit details', hidden: true });
+const details = el('aside', { class: 'moves', 'aria-label': 'Commit details', hidden: true });
 const diffPane = el('div', { class: 'diff' }, ...renderNoDiff());
 const detailsHandle = resizeHandle(details, { height: saved.detailsHeight, onChange: (detailsHeight) => save({ detailsHeight }) });
 const heading = (name, label) => el('div', { class: `cell ${name}` }, label);
@@ -93,7 +94,7 @@ document.getElementById('app').append(
 /** The bar runs while anything the user asked for is still working. */
 function setBusy(what, isBusy) {
   if (isBusy) busy.add(what); else busy.delete(what);
-  bar.hidden = !busy.size;
+  show(bar, busy.size > 0);
 }
 
 /** Only one of fetch, pull and push can run at a time. */
@@ -126,11 +127,12 @@ function showDone({ request: finishedRequest, name, finished }) {
 let noticeTimer;
 function say(text, isError = false) {
   clearTimeout(noticeTimer);
+  show(notice, Boolean(text));
+  if (!text) return; // the old words stay while it fades
   notice.textContent = text;
-  notice.hidden = !text;
   notice.classList.toggle('error', isError);
   notice.setAttribute('role', isError ? 'alert' : 'status');
-  if (text && !isError) noticeTimer = setTimeout(() => say(''), 3000);
+  if (!isError) noticeTimer = setTimeout(() => say(''), 3000);
 }
 
 // ---- loading ----
@@ -168,7 +170,7 @@ function reset() {
   Object.assign(view, { selected: null, base: null, matches: null, stats: {} });
   searchBox.value = '';
   matchCount.textContent = '';
-  details.hidden = true;
+  show(details, false);
   closeFile();
   list.scrollTop = 0;
 }
@@ -233,7 +235,7 @@ function draw({ onlyIfMoved = false } = {}) {
     frame = null;
     const first = Math.max(0, Math.floor(list.scrollTop / ROW_HEIGHT) - OVERSCAN);
     const last = Math.min(view.rows.length, Math.ceil((list.scrollTop + list.clientHeight) / ROW_HEIGHT) + OVERSCAN);
-    topButton.hidden = list.scrollTop < list.clientHeight;
+    show(topButton, list.scrollTop >= list.clientHeight);
     const range = `${first}-${last}`;
     if (onlyIfMoved && range === drawnRange) return;
     drawnRange = range;
@@ -297,7 +299,7 @@ function scrollToRow(index) {
 function fillDetails(children) {
   details.replaceChildren(detailsHandle, ...children);
   if (!details.hidden) return;
-  details.hidden = false;
+  show(details, true);
   // The panel covers the lower rows when it opens, so keep the chosen commit in sight.
   const index = view.indexBySha.get(view.selected);
   if (index !== undefined) scrollToRow(index);
@@ -334,7 +336,7 @@ function continueJump() {
 function closeDetails() {
   clearTimeout(pendingTimer);
   Object.assign(view, { selected: null, base: null });
-  details.hidden = true;
+  show(details, false);
   list.focus();
   draw();
 }
@@ -360,7 +362,7 @@ function showDetails(data) {
       details.querySelector('.view-as').focus();
     },
     openFile: showFile,
-    fileMenu: (from, file, event) => openMenu(event.clientX, event.clientY, [
+    fileMenu: (from, file, event) => openMenu({ x: event.clientX, y: event.clientY }, [
       { label: 'Open Changes in Editor Tab', run: () => openInTab(from, file) },
       { label: 'Open File in Editor Tab', run: () => { setBusy('openOnDisk', true); send('openOnDisk', { path: file.path }); } },
     ], event.currentTarget),
@@ -444,7 +446,7 @@ function stepMatch(step) {
 const rowAt = (event) => view.rows[event.target.closest('.row')?.dataset.index];
 
 function showMenu(row, x, y) {
-  openMenu(x, y, menuItems(row, view.refsBySha.get(row.sha) ?? [], act, copy), list);
+  openMenu({ x, y }, menuItems(row, view.refsBySha.get(row.sha) ?? [], act, copy), list);
 }
 
 /** The commit and every loaded commit built on it. Rows list children before parents. */

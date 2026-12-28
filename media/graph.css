@@ -43,10 +43,11 @@ input::placeholder { color: var(--field-hint); }
 .progress { height: 2px; margin-top: -2px; overflow: hidden; flex: none; position: relative; z-index: 1; }
 .progress::after { content: ""; display: block; width: 30%; height: 100%; background: var(--busy-bar); opacity: 0; animation: slide var(--slide) linear var(--slide-wait) infinite; }
 @keyframes slide { from { transform: translateX(-100%); opacity: 1; } to { transform: translateX(340%); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .working .icon-drawing { animation: none; } .progress::after { width: 100%; animation: none; opacity: .7; } }
+.vscode-reduce-motion .working .icon-drawing { animation: none; }
+.vscode-reduce-motion .progress::after { width: 100%; animation: none; opacity: .7; }
 .first-load { margin: 0; padding: 16px 12px; color: var(--quiet); }
 
-main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+main { flex: 1; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
 section { flex: 1; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .list { flex: 1; overflow: auto; }
 .canvas { position: relative; }
@@ -168,17 +169,37 @@ aside > header, .files-head { flex: none; }
 .canvas .row.dragging { outline: 1px dashed var(--focus); outline-offset: -1px; }
 .drag-label { position: fixed; top: -100px; max-width: 320px; padding: 4px 10px; border-radius: var(--corner-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--badge); color: var(--badge-ink); }
 
-.help { padding: 16px 20px; border: 1px solid var(--surface-edge); border-radius: var(--corner-l); background: var(--surface); color: inherit; box-shadow: var(--shadow); }
-.help::backdrop { background: var(--behind-help); }
+.help { padding: 0; border: 1px solid var(--surface-edge); border-radius: var(--corner-l); background: var(--surface); color: inherit; box-shadow: var(--shadow); }
+.help-body { padding: var(--space-4) 20px; }
 .help h2 { margin: 0 0 12px; font-size: var(--text-l); }
 .help dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0 0 14px; }
 .help dd { margin: 0; }
 kbd { display: inline-block; min-width: 22px; padding: 1px 6px; text-align: center; border: 1px solid var(--line); border-radius: var(--corner-s); font: inherit; }
 
-.menu { position: fixed; z-index: 10; display: flex; flex-direction: column; min-width: 200px; max-width: 380px; max-height: calc(100vh - 8px); overflow: auto; padding: 4px; border: 1px solid var(--menu-edge); border-radius: var(--corner-l); background: var(--menu); color: var(--menu-ink); box-shadow: var(--shadow); }
-.menu button { border: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
+.menu { position: fixed; z-index: 10; display: flex; flex-direction: column; min-width: 200px; max-width: 380px; max-height: calc(100vh - 8px); overflow: auto; padding: var(--space-1); border: 1px solid var(--menu-edge); border-radius: var(--corner-l); background: var(--menu); color: var(--menu-ink); box-shadow: var(--shadow); }
+.menu button { display: flex; align-items: center; gap: var(--space-2); border: 0; border-radius: var(--corner-s); text-align: left; white-space: nowrap; flex: none; }
+.menu-label { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.menu-label.code-text { flex: none; }
+.menu-detail { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.menu-check { flex: none; width: 16px; height: 16px; }
+.menu-heading { margin: 0; padding: var(--space-1) var(--space-2); }
 .menu button:focus { background: var(--menu-chosen); color: var(--menu-chosen-ink); }
-.menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
+.menu button:focus .quiet { color: inherit; }
+.menu hr { width: 100%; margin: var(--space-1) 0; border: 0; border-top: 1px solid var(--line); }
+.code-text { font-family: var(--mono); font-size: var(--text-s); }
+
+/* Opening and closing. Closing is the same movement in reverse, and display waits for its end. */
+.moves { transition: opacity var(--open), transform var(--open), display var(--open), overlay var(--open); transition-behavior: allow-discrete; }
+.moves[hidden], dialog.moves:not([open]) { opacity: 0; transform: var(--from, none); pointer-events: none; transition-duration: var(--close); }
+@starting-style { .moves { opacity: 0; transform: var(--from, none); } }
+aside.moves { --from: translateY(100%); }
+.menu.moves { --from: translateY(-4px); }
+.menu.opens-up { --from: translateY(4px); }
+.drop-panel.moves { --from: translateX(24px); }
+.help.moves { --from: scale(.97); }
+.help::backdrop { background: var(--behind-help); opacity: 0; transition: opacity var(--close), display var(--close), overlay var(--close); transition-behavior: allow-discrete; }
+.help[open]::backdrop { opacity: 1; transition-duration: var(--open); }
+@starting-style { .help[open]::backdrop { opacity: 0; } }
 
 @media (max-width: 900px) {
   /* The message goes above the files, so the changes keep enough width. */

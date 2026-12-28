@@ -28,7 +28,7 @@ function openChanges(file) {
 
 const actions = {
   openFile: (_, file) => openChanges(file),
-  fileMenu: (_, file, event) => openMenu(event.clientX, event.clientY, [
+  fileMenu: (_, file, event) => openMenu({ x: event.clientX, y: event.clientY }, [
     { label: 'Open Changes', run: () => openChanges(file) },
     ...(file.status === 'D' ? [] : [{ label: 'Open File', run: () => send('openFile', { path: file.path }) }]),
     { label: 'Copy Path', run: () => send('copy', { text: file.path }) },

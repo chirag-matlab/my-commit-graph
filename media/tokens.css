@@ -66,5 +66,5 @@ body.vscode-high-contrast, body.vscode-high-contrast-light {
 }
 body.vscode-high-contrast-light { --waits-pull: #8a4b00; --waits-push: #2f6d2b; }
 
+/* The editor sets this from its "Reduce Motion" setting, which follows the computer's setting unless the user changed it. */
 body.vscode-reduce-motion { --open: 0s; --close: 0s; }
-@media (prefers-reduced-motion: reduce) { :root { --open: 0s; --close: 0s; } }

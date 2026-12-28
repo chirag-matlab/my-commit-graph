@@ -1,40 +1,79 @@
 import { el } from './dom.js';
+import { icon } from './icons.js';
+import { show } from './motion.js';
 
+const EDGE = 4; // the smallest gap to the edge of the page, and between a menu and its button
+
+// One node for every menu, so that a menu opened during the closing of another turns it around.
+const node = el('div', { class: 'menu moves', hidden: true, inert: true });
+document.body.append(node);
 let open = null;
 
-function closeMenu() {
+export function closeMenu() {
   if (!open) return;
-  const { node, returnTo } = open;
+  const { returnTo } = open;
   open = null;
-  node.remove();
+  show(node, false);
   returnTo?.focus();
 }
 
-/** items: [{ label, run }] or '-' for a line */
-export function openMenu(x, y, items, returnTo) {
-  closeMenu();
-  const node = el('div', { class: 'menu', role: 'menu' }, ...items.map((item) => (item === '-'
-    ? el('hr')
-    : el('button', { role: 'menuitem', onclick: () => { closeMenu(); item.run(); } }, item.label))));
-  node.addEventListener('keydown', (event) => {
-    const buttons = [...node.querySelectorAll('button')];
-    const at = buttons.indexOf(document.activeElement);
-    const go = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1 }[event.key];
-    if (go !== undefined) buttons.at(go % buttons.length).focus();
-    else if (event.key === 'Escape' || event.key === 'Tab') closeMenu();
-    else return;
-    event.preventDefault();
-    event.stopPropagation();
-  });
-  document.body.append(node);
-  node.style.left = `${Math.max(4, Math.min(x, innerWidth - node.offsetWidth - 4))}px`;
-  node.style.top = `${Math.max(4, Math.min(y, innerHeight - node.offsetHeight - 4))}px`;
-  open = { node, returnTo };
+function menuItem(item) {
+  if (item === '-') return el('hr');
+  if (item.heading) return el('p', { class: 'menu-heading quiet' }, item.heading);
+  const canCheck = item.checked !== undefined;
+  return el('button', {
+    role: canCheck ? 'menuitemcheckbox' : 'menuitem', 'aria-checked': canCheck ? String(item.checked) : null, tabindex: '-1',
+    onclick: () => { closeMenu(); item.run(); },
+  },
+  canCheck && el('span', { class: 'menu-check' }, item.checked && icon('check')),
+  el('span', { class: `menu-label${item.isCode ? ' code-text' : ''}` }, item.label),
+  item.detail && el('span', { class: 'menu-detail quiet' }, item.detail),
+  item.icon && icon(item.icon));
+}
+
+function placeMenu({ x, y, beside }) {
+  const box = beside?.getBoundingClientRect();
+  const fits = (top) => top + node.offsetHeight <= innerHeight - EDGE;
+  const left = box ? box.left : x;
+  const below = box ? box.bottom + EDGE : y;
+  const isAbove = Boolean(box) && !fits(below);
+  const top = isAbove ? box.top - EDGE - node.offsetHeight : Math.min(below, innerHeight - node.offsetHeight - EDGE);
+  node.classList.toggle('opens-up', isAbove);
+  node.style.left = `${Math.max(EDGE, Math.min(left, innerWidth - node.offsetWidth - EDGE))}px`;
+  node.style.top = `${Math.max(EDGE, top)}px`;
+}
+
+/**
+ * place: { x, y }, or { beside } to open next to a button without covering it.
+ * items: '-' for a line, { heading }, or { label, run, checked, detail, icon, isCode }
+ */
+export function openMenu(place, items, returnTo = place.beside) {
+  open = { returnTo, beside: place.beside };
+  node.setAttribute('role', 'menu');
+  node.replaceChildren(...items.map(menuItem));
+  node.style.maxHeight = place.beside ? `${Math.max(place.beside.getBoundingClientRect().top, innerHeight - place.beside.getBoundingClientRect().bottom) - 2 * EDGE}px` : '';
+  show(node, true);
+  placeMenu(place);
+  node.scrollTop = 0;
   node.querySelector('button').focus();
 }
 
-addEventListener('mousedown', (event) => { if (open && !open.node.contains(event.target)) closeMenu(); });
+node.addEventListener('keydown', (event) => {
+  const buttons = [...node.querySelectorAll('button')];
+  const at = buttons.indexOf(document.activeElement);
+  const go = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1 }[event.key];
+  if (go !== undefined) buttons.at(go % buttons.length).focus();
+  else if (event.key === 'Escape' || event.key === 'Tab') closeMenu();
+  else return;
+  event.preventDefault();
+  event.stopPropagation();
+});
+// The button of an open menu closes it with its own click.
+addEventListener('mousedown', (event) => { if (open && !node.contains(event.target) && !open.beside?.contains(event.target)) closeMenu(); });
 addEventListener('blur', closeMenu);
+
+/** For a button that opens a menu and closes it again. */
+export const toggleMenu = (button, items) => (open?.beside === button ? closeMenu() : openMenu({ beside: button }, items));
 
 export function menuItems(row, refs, act, copy) {
   if (row.sha === 'WIP') return [{ label: 'Stash All Changes…', run: () => act('stashSave') }];
