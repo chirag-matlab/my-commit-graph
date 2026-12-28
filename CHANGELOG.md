@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.2
+
+- Cherry-picking onto any branch now asks you to confirm first, also when you drag a commit.
+
+## 0.17.1
+
+- The rows of a folder comparison are as compact as the Repositories list.
+
 ## 0.17.0
 
 - **Compare any file or folder with any branch:** right-click it and choose Git > Compare with Branch.

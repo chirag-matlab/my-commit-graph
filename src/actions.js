@@ -86,13 +86,13 @@ async function offerToFix(repo, ref, sha, files) {
 }
 
 const ACTIONS = {
-  /** Copy a commit onto a branch. Undo replaces the question, except for the branches everybody shares. */
+  /** Copy a commit onto a branch. It asks first, because a drop can land on the wrong branch. */
   async pickOnto(repo, { sha, ref: full }) {
     const ref = await findRef(repo, full);
     if (ref.kind !== 'branch') throw new Error(`Check out ${ref.name} first, so that you have a local copy to add the commit to.`);
     const subject = (await git.run(repo, ['show', '-s', '--format=%s', sha])).trim();
-    if (git.MAIN_BRANCHES.has(ref.name)
-      && !(await confirm(`Cherry-pick onto ${ref.name}?`, 'Cherry-Pick', `${subject}\n\n${ref.name} is a main branch. Nothing is pushed.`))) return;
+    const warning = git.MAIN_BRANCHES.has(ref.name) ? `${ref.name} is a main branch. ` : '';
+    if (!(await confirm(`Cherry-pick onto ${ref.name}?`, 'Cherry-Pick', `${subject}\n\n${warning}Nothing is pushed.`))) return;
     const result = await pickOnto(repo, sha, full);
     if (result.status === 'already') vscode.window.showInformationMessage(`${ref.name} already has this change.`);
     else if (result.status === 'conflict') inBackground(offerToFix(repo, ref, sha, result.files));

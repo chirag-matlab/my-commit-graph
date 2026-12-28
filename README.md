@@ -33,10 +33,10 @@ Click the graph icon in the activity bar. Rest the mouse on the list to see its 
 
 ![Drag a commit onto a branch](docs/cherry-pick.gif)
 
-- **In the graph:** drag a commit. A list of your branches appears. Drop the commit on one.
-- **In the sidebar:** drag a commit onto a branch in **Branches**.
+- **In the graph:** drag a commit. A list of your branches appears. Drop the commit on one, then confirm.
+- **In the sidebar:** drag a commit onto a branch in **Branches**, then confirm.
 
-You stay on your own branch, and your files do not change unless you drop on the branch you are on. Nothing is pushed. A message offers **Undo**. If the commit conflicts, nothing changes and you can choose to go and fix it. Main branches such as `stage` ask first.
+You stay on your own branch, and your files do not change unless you drop on the branch you are on. Nothing is pushed. A message offers **Undo**. If the commit conflicts, nothing changes and you can choose to go and fix it.
 
 ## Line blame
 

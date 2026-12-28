@@ -152,6 +152,9 @@ aside > header, .files-head { flex: none; }
 .compare-page ul { list-style: none; margin: 0; padding-left: 0; }
 .compare-page .files { flex: 1; min-height: 0; overflow: auto; }
 .compare-page .files ul { padding-left: 14px; }
+/* 22px is the row height of VS Code's own trees, such as Repositories below this list. */
+.compare-page .files { line-height: 22px; }
+.compare-page .files :is(summary, .file) { box-sizing: border-box; height: 22px; min-height: 0; padding: 0 4px; }
 
 .drop-panel { position: fixed; z-index: 9; top: 60px; right: 16px; bottom: 16px; width: 300px; overflow: auto; padding: 12px; border: 1px solid var(--vscode-focusBorder); border-radius: 8px; background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); box-shadow: 0 4px 20px #0007; }
 .drop-panel strong { display: block; }

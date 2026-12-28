@@ -8,7 +8,7 @@ const { makeRepo } = require('./helpers');
 let answers = [];
 const answer = async () => answers.shift();
 const vscode = {
-  window: { showWarningMessage: answer, showInputBox: answer, showQuickPick: async (items) => { const label = await answer(); return items.find((i) => i.label === label); }, withProgress: (_, work) => work() },
+  window: { showWarningMessage: answer, showInputBox: answer, showQuickPick: async (items) => { const label = await answer(); return items.find((i) => i.label === label); }, withProgress: (_, work) => work(), showInformationMessage: async () => {} },
   ProgressLocation: { Window: 10 },
 };
 const load = Module._load;
@@ -47,6 +47,18 @@ test('nothing changes when the user cancels', async (t) => {
   assert.equal(g('rev-parse', 'HEAD'), base);
   assert.equal(g('branch', '--show-current'), 'main');
   assert.equal(g('rev-parse', 'topic'), topic);
+});
+
+test('a commit dropped on a branch is added only after you say yes', async (t) => {
+  const { g, act, topic, base } = start(t);
+  g('branch', 'release', base);
+  for (const name of ['release', 'main']) {
+    await act('pickOnto', { sha: topic, ref: `refs/heads/${name}` });
+    assert.equal(g('rev-parse', name), base, `${name} after Cancel`);
+    await act('pickOnto', { sha: topic, ref: `refs/heads/${name}` }, 'Cherry-Pick');
+    assert.equal(g('log', '-1', '--format=%s', name), 'topic change', `${name} after Cherry-Pick`);
+  }
+  assert.equal(g('branch', '--show-current'), 'main');
 });
 
 test('merge, cherry-pick, revert, rebase and reset leave the history and files you asked for', async (t) => {
