@@ -182,11 +182,10 @@ function findMain(commits, refs) {
 }
 
 /** Which line gets the color: the branch you are on, or the one branch that is shown. */
-async function ownLine(repo, { filter, head, refs, first, copies }) {
+function ownLine({ filter, head, refs, first, copies, start: { fork, isEmpty } }) {
   const shownOf = (sha) => copies.get(sha) ?? sha;
   const alone = refs.find((ref) => ref.full === filter && !ref.current);
   if (alone) return { from: shownOf(alone.sha) };
-  const { fork, isEmpty } = await branchStart(repo, refs.find((ref) => ref.current), refs);
   return { from: first ?? shownOf(head.sha), until: shownOf(fork), only: isEmpty ? shownOf(head.sha) : null };
 }
 
@@ -197,9 +196,11 @@ async function loadGraph(repo, { filter: wanted = 'all', limit = 1000, hideMerge
   // A saved filter can name a branch that is gone, or one from another repository.
   const filter = wanted === 'current' || refs.some((ref) => ref.full === wanted) ? wanted : 'all';
   const { revs, fork } = await revisions(repo, filter, refs, head, stashes);
-  const raw = revs.length
-    ? parseLog(await run(repo, ['log', '-z', '--date-order', `--format=${LOG_FORMAT}`, '-n', String(limit + 1), ...revs, '--']))
-    : [];
+  const [log, start] = await Promise.all([
+    revs.length ? run(repo, ['log', '-z', '--date-order', `--format=${LOG_FORMAT}`, '-n', String(limit + 1), ...revs, '--']) : '',
+    branchStart(repo, refs.find((ref) => ref.current), refs),
+  ]);
+  const raw = parseLog(log);
 
   // A stash also has hidden "index" and "untracked" parent commits. Leave those out.
   const stashBySha = new Map(stashes.map((s) => [s.sha, s]));
@@ -238,7 +239,7 @@ async function loadGraph(repo, { filter: wanted = 'all', limit = 1000, hideMerge
   return {
     head, filter, fork, copies: Object.fromEntries(copies), copyNames: Object.fromEntries(nameCopies(copies, commits, refs)), hasMore: raw.length > limit,
     refs: refs.map((ref) => ({ ...ref, isMain: ref.kind !== 'tag' && MAIN_BRANCHES.has(nameOf(ref)) })),
-    rows: fork ? markAll(rows) : markOwn(rows, await ownLine(repo, { filter, head, refs, first, copies })),
+    rows: fork ? markAll(rows) : markOwn(rows, ownLine({ filter, head, refs, first, copies, start })),
   };
 }
 
