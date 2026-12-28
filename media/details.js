@@ -22,7 +22,7 @@ function fileButton(file, details, { openFile, fileMenu }, showFolder = true) {
 function treeItems(folder, details, actions) {
   return [
     ...folder.folders.map((inner) => el('li', {}, el('details', { open: true },
-      el('summary', { title: inner.name }, inner.name, el('span', { class: 'quiet' }, ` ${countFiles(inner)}`)),
+      el('summary', { title: inner.name }, icon('chevron'), el('span', { class: 'name' }, inner.name), el('span', { class: 'quiet' }, String(countFiles(inner)))),
       el('ul', {}, ...treeItems(inner, details, actions))))),
     ...folder.files.map((file) => fileButton(file, details, actions, false)),
   ];
@@ -58,7 +58,7 @@ function commitInfo(details, select) {
 export function renderPending(row, { close, diffPane }) {
   return [
     el('header', {}, el('h2', {}, row.sha === 'WIP' ? 'Uncommitted changes' : shortSha(row.sha)),
-      el('button', { 'aria-label': 'Close details', onclick: close }, '✕')),
+      el('button', { class: 'icon', 'aria-label': 'Close details', title: 'Close (Esc)', onclick: close }, icon('close'))),
     el('div', { class: 'details-body' },
       row.sha !== 'WIP' && el('div', { class: 'commit-info' }, el('div', { class: 'message-box' }, el('p', { class: 'full-subject' }, row.subject))),
       el('div', { class: 'file-pane' }, el('div', { class: 'files-head' }, el('h3', { class: 'quiet', role: 'status' }, 'Loading files…'))),
@@ -76,7 +76,7 @@ export function renderDetails(details, { close, copy, select, openFile, fileMenu
   return [
     el('header', {}, el('h2', {}, title),
       isCommit && el('button', { onclick: () => copy(details.sha) }, 'Copy ID'),
-      el('button', { 'aria-label': 'Close details', onclick: close }, '✕')),
+      el('button', { class: 'icon', 'aria-label': 'Close details', title: 'Close (Esc)', onclick: close }, icon('close'))),
     el('div', { class: 'details-body' },
       isCommit && commitInfo(details, select),
       el('div', { class: 'file-pane' },

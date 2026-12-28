@@ -192,6 +192,7 @@ function pageHtml(webview, media, page) {
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src ${webview.cspSource};">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="${uri('tokens.css')}">
 <link rel="stylesheet" href="${uri('graph.css')}">
 <title>My Commit Graph</title>
 </head>

@@ -58,11 +58,11 @@ const mergesButton = el('button', {
     runSearch();
   },
 }, icon('hideMerges'));
-const topButton = el('button', { class: 'to-top', hidden: true, title: 'Go to the newest commit (t)', onclick: () => { if (view.rows.length) select(view.rows[0].sha); } }, '↑ Top');
+const topButton = el('button', { class: 'to-top icon', hidden: true, title: 'Go to the newest commit (t)', onclick: () => { if (view.rows.length) select(view.rows[0].sha); } }, icon('up'), 'Top');
 const searchBox = el('input', { type: 'search', placeholder: 'Search commits', title: 'Press / to search. Text or commit ID. Also author:ann, file:app.js, change:code', 'aria-label': 'Search commits', oninput: () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, SEARCH_DELAY_MS); } });
 const matchCount = el('span', { class: 'quiet', role: 'status' });
-const previous = el('button', { class: 'icon', 'aria-label': 'Previous match', title: 'Previous match (N)', hidden: true, onclick: () => stepMatch(-1) }, '↑');
-const next = el('button', { class: 'icon', 'aria-label': 'Next match', title: 'Next match (n)', hidden: true, onclick: () => stepMatch(1) }, '↓');
+const previous = el('button', { class: 'icon', 'aria-label': 'Previous match', title: 'Previous match (N)', hidden: true, onclick: () => stepMatch(-1) }, icon('up'));
+const next = el('button', { class: 'icon', 'aria-label': 'Next match', title: 'Next match (n)', hidden: true, onclick: () => stepMatch(1) }, icon('down'));
 const GIT_BUTTONS = { fetch: ['Fetch (f)', 'Fetching…', 'Fetch finished.'], pull: ['Pull', 'Pulling…', 'Pull finished.'], push: ['Push', 'Pushing…', 'Push finished.'] };
 const gitButtons = Object.fromEntries(Object.keys(GIT_BUTTONS).map((name) =>
   [name, el('button', { class: 'icon', onclick: () => { setGitBusy(name, true); act(name); } }, icon(name), el('span', { class: 'count' }))]));
