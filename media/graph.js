@@ -13,12 +13,13 @@ import { openMenu, menuItems } from './menu.js';
 import { renderDetails, renderPending } from './details.js';
 import { renderDiff, renderNoDiff } from './diff.js';
 import { resizeHandle } from './resize.js';
-import { show } from './motion.js';
+import { appear, show } from './motion.js';
 
 const PAGE = 1000;
 const OVERSCAN = 12;
 const SEARCH_DELAY_MS = 250;
 const FIRST_FILE_DELAY_MS = 60; // holding an arrow key passes many commits, and only the last one needs its changes
+const CALM_MS = 200;
 const PENDING_DELAY_MS = 120; // quick answers never show a loading state
 const MAX_CACHED_DETAILS = 300;
 const vscode = acquireVsCodeApi();
@@ -35,6 +36,8 @@ let nextDetails = null; // the newest details request that is waiting its turn
 let jumpTo = null;      // a commit to select once enough history is loaded
 let searchTimer;
 let pendingTimer;
+let shownInPanel;     // the commit or comparison the bottom panel shows
+let switchedAt = 0;   // when that last changed
 let firstFileTimer;
 let drawnRange;
 let filesAs = 'list';
@@ -320,6 +323,12 @@ function scrollToRow(index) {
 
 function fillDetails(children) {
   details.replaceChildren(detailsHandle, ...children);
+  const shown = `${view.base} ${view.selected}`;
+  const isOther = shown !== shownInPanel;
+  shownInPanel = shown;
+  // Holding an arrow key passes commits faster than they can move, and would only flicker.
+  if (isOther && !details.hidden && performance.now() - switchedAt > CALM_MS) appear(...children);
+  if (isOther) switchedAt = performance.now();
   if (!details.hidden) return;
   show(details, true);
   // The panel covers the lower rows when it opens, so keep the chosen commit in sight.
@@ -447,6 +456,7 @@ function showDiff({ request: answered, file, diff }) {
   diffPane.replaceChildren(...renderDiff(file, diff, () => openInTab(from, file)));
   diffPane.dataset.file = `${openedFile.key} ${file.path}`;
   diffPane.querySelector('.diff-text')?.scrollTo(left, top);
+  if (!isSameFile) appear(...diffPane.children);
 }
 
 // ---- search ----

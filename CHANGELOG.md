@@ -9,7 +9,7 @@
 - Clicking a commit opens the changes of its first file right away, and clicking it again closes the panel.
 - Code in the changes has colors, and its line numbers are easy to read.
 - When a cherry-pick stored the same work several times, the row says `+2`. Its tooltip and the bottom panel list every ID and branch.
-- Everything that opens with a movement also closes with one. The editor's **Reduce Motion** setting turns this off.
+- Everything that opens with a movement also closes with one, and changing to another commit or file moves too. The editor's **Reduce Motion** setting turns this off.
 - My Branch Commits, Hide Merges and Choose Repositories are now in the **…** menu. Their keys are the same.
 - A commit's age now says when it was added to the branch, so it matches the order of the list. After a rebase, the tooltip also says when the work was written.
 
