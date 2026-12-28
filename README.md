@@ -11,7 +11,7 @@ Click **Graph** in the bottom bar, or run **Open My Commit Graph** from the Comm
 ## What you can do
 
 - **See the graph:** branches, merges, tags, stashes and uncommitted changes.
-- **Read a commit:** click it to see the message and changed files at the bottom. Click a file to see its changes there. Right-click a file to open its changes, or the file itself, in an editor tab. Drag the top edge to resize. Use **List** or **Tree** to choose how files show.
+- **Read a commit:** click it to see the message and changed files at the bottom. Click a file to see its changes there. Right-click a file to open its changes, or the file itself, in an editor tab. Drag the top edge to resize. The button above the files switches between a list and folders.
 - **Compare two commits:** click one, then Cmd+click (Ctrl+click on Windows and Linux) another.
 - **Run Git actions:** right-click a commit to check out, branch, tag, merge, rebase, cherry-pick, revert or reset.
 
@@ -46,11 +46,19 @@ Put the cursor on a line to see who last changed it, when, and why. Rest the mou
 
 Run **Turn Line Blame On or Off** from the Command Palette to hide it.
 
+## Git menu
+
+Right-click a file, a folder or an open editor and choose **Git** to compare, show the graph, fetch, pull, push or stash. It works on the repository of what you clicked. Push asks first.
+
 ## Compare
+
+![Compare a folder with a branch](docs/compare.gif)
 
 - **A branch:** open a branch and then **Compare with origin/stage**. It lists the commits on each side and the changed files. The pencil on that row changes the branch to compare with.
 - **Any two branches:** right-click a branch and choose **Compare with Current Branch** or **Compare with Branch…**.
-- **One file:** right-click a file in the editor, the Explorer or the sidebar, and choose **Compare This File with Branch…**. The branch's version is on the left, yours is on the right.
+- **Any file or folder:** right-click it and choose **Git > Compare with Branch…**, then type to find the branch. The one you used last comes first.
+  - A file opens with the branch's version on the left and yours on the right. You can edit your side.
+  - A folder lists the files that differ in the My Commit Graph tab. Click one to see its changes. New files are green and deleted ones are red. The buttons above the list refresh it, change the branch, open all changes in one tab, or close the list.
 
 ## Top bar
 

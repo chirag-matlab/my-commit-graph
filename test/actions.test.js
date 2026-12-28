@@ -25,7 +25,7 @@ function start(t) {
   return { ...made, act, topic: g('rev-parse', 'topic'), base: g('rev-parse', 'main') };
 }
 
-test('checkout, new branch and new tag', async (t) => {
+test('you can check out a branch or commit and make a branch or tag, but not with a bad name', async (t) => {
   const { g, act, topic, base } = start(t);
   await act('checkoutRef', { ref: 'refs/heads/topic' });
   assert.equal(g('branch', '--show-current'), 'topic');
@@ -49,7 +49,7 @@ test('nothing changes when the user cancels', async (t) => {
   assert.equal(g('rev-parse', 'topic'), topic);
 });
 
-test('merge, cherry-pick, revert, rebase and reset', async (t) => {
+test('merge, cherry-pick, revert, rebase and reset leave the history and files you asked for', async (t) => {
   const { g, write, act, topic, base } = start(t);
   await act('cherryPick', { sha: topic }, 'Cherry-Pick');
   assert.equal(g('log', '-1', '--format=%s'), 'topic change');
@@ -69,7 +69,7 @@ test('merge, cherry-pick, revert, rebase and reset', async (t) => {
   assert.equal(g('log', '-1', '--format=%P').split(' ').length, 2);
 });
 
-test('a conflict can be aborted or kept, for every operation', async (t) => {
+test('after a conflict you can go back to how it was, or keep it and fix it', async (t) => {
   const { g, write, act, topic } = start(t);
   write('a.txt', 'main\n'); g('commit', '-qam', 'main change');
   const before = g('rev-parse', 'HEAD');
@@ -93,7 +93,7 @@ test('deleting a branch refuses to lose unmerged work', async (t) => {
   assert.equal(g('branch', '--list', 'topic'), '');
 });
 
-test('stash save, apply and drop', async (t) => {
+test('stashed work leaves your files, comes back when applied, and is gone when deleted', async (t) => {
   const { g, write, act } = start(t);
   write('a.txt', 'work\n'); write('new.txt', 'n\n');
   await act('stashSave', {}, 'my work');
@@ -106,7 +106,7 @@ test('stash save, apply and drop', async (t) => {
   await assert.rejects(act('stashDrop', { sha }, 'Delete'), /no longer exists/);
 });
 
-test('fetch, pull, push and remote checkout', async (t) => {
+test('your commits reach the remote, its commits reach you, and a remote branch opens as your own', async (t) => {
   const { repo, g, write, act } = start(t);
   const bare = makeRepo(t);
   bare.g('config', 'core.bare', 'true');

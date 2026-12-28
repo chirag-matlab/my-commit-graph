@@ -27,13 +27,31 @@ test('branches are grouped, sorted and described', async (t) => {
   assert.match(describe((await getBranches(repo)).local.find((b) => b.name === 'main')), /^deleted on remote · /);
 });
 
-test('a branch waits for a pull before a push, and an unpushed branch waits for a push', () => {
-  const branch = { isLocal: true, upstream: 'origin/x', gone: false, ahead: 0, behind: 0 };
-  assert.equal(waitsFor(branch), null);
-  assert.equal(waitsFor({ ...branch, ahead: 2 }), 'push');
-  assert.equal(waitsFor({ ...branch, behind: 9 }), 'pull');
-  assert.equal(waitsFor({ ...branch, ahead: 2, behind: 9 }), 'pull');
-  assert.equal(waitsFor({ ...branch, upstream: '' }), 'push');
-  assert.equal(waitsFor({ ...branch, gone: true }), 'gone');
-  assert.equal(waitsFor({ ...branch, isLocal: false, upstream: '' }), null);
+test('each branch says if it waits for a pull or a push, or lost its remote branch', async (t) => {
+  const { repo, g } = makeRepo(t);
+  const commit = (message) => g('commit', '-q', '--allow-empty', '-m', message);
+  commit('one'); commit('two');
+  g('config', 'remote.origin.url', '/nowhere'); g('config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*');
+  const makeBranch = (name, local, remote) => {
+    g('branch', name, local);
+    if (!remote) return;
+    g('update-ref', `refs/remotes/origin/${name}`, remote); g('branch', '-q', `--set-upstream-to=origin/${name}`, name);
+  };
+  g('checkout', '-qb', 'side', 'main~1'); commit('other work'); g('checkout', '-q', 'main');
+  makeBranch('up-to-date', 'main', 'main');
+  makeBranch('has-new-commits', 'main', 'main~1');
+  makeBranch('is-behind', 'main~1', 'main');
+  makeBranch('has-both', 'side', 'main');
+  makeBranch('never-pushed', 'main');
+  makeBranch('deleted-on-remote', 'main', 'main'); g('update-ref', '-d', 'refs/remotes/origin/deleted-on-remote');
+
+  const { local, remote } = await getBranches(repo);
+  const waiting = Object.fromEntries(local.map((branch) => [branch.name, waitsFor(branch)]));
+
+  assert.deepEqual(waiting, {
+    main: 'push', side: 'push', 'up-to-date': null, 'has-new-commits': 'push', 'never-pushed': 'push',
+    'is-behind': 'pull', 'has-both': 'pull', // Git refuses a push until you pull
+    'deleted-on-remote': 'gone',
+  });
+  assert.ok(remote.every((branch) => waitsFor(branch) === null), 'remote branches wait for nothing');
 });

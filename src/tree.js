@@ -11,7 +11,12 @@ const COMMIT_TYPE = 'application/vnd.my-commit-graph.commit';
 const { None, Collapsed, Expanded } = vscode.TreeItemCollapsibleState;
 const icon = (name, color) => new vscode.ThemeIcon(name, color && new vscode.ThemeColor(color));
 const STATE_SCHEME = 'my-commit-graph-state';
-const STATE_COLORS = { pull: 'charts.orange', push: 'charts.green', gone: 'disabledForeground' };
+const FILE_SCHEME = 'my-commit-graph-icon';
+const STATE_COLORS = {
+  pull: 'charts.orange', push: 'charts.green', gone: 'disabledForeground',
+  newFile: 'gitDecoration.addedResourceForeground', deletedFile: 'gitDecoration.deletedResourceForeground',
+};
+const FILE_STATES = { A: 'newFile', D: 'deletedFile' };
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 /*
@@ -25,7 +30,7 @@ function fileNode(repo, details, file, id) {
   return {
     id: `${id}/${file.path}`, label: path.basename(file.path), tooltip: file.path, context: 'file', text: file.path,
     description: [file.status, folder === '.' ? '' : folder].filter(Boolean).join(' · '), file: file.path,
-    command: ['openFile', { repo, base: details.base, sha: details.sha, file }],
+    command: ['openFile', { repo, base: details.base, sha: details.sha, file }], state: FILE_STATES[file.status],
   };
 }
 
@@ -255,11 +260,9 @@ class Sidebar {
     Object.assign(item, { id: `${node.repo}:${node.id}`, description: node.description, tooltip: node.tooltip ?? node.label, contextValue: node.context, iconPath: node.icon });
     if (node.file) {
       // This made-up address gives the icon of the file type, without the colors of your uncommitted changes.
-      item.resourceUri = vscode.Uri.from({ scheme: 'my-commit-graph-icon', path: `/${node.file}` });
+      item.resourceUri = vscode.Uri.from({ scheme: FILE_SCHEME, path: `/${node.file}`, query: node.state ?? '' });
       item.iconPath = vscode.ThemeIcon.File;
-    }
-    // The editor colors the text of a row only through an address, so this made-up one carries the state.
-    if (node.state) item.resourceUri = vscode.Uri.from({ scheme: STATE_SCHEME, path: `/${node.id}`, query: node.state });
+    } else if (node.state) item.resourceUri = vscode.Uri.from({ scheme: STATE_SCHEME, path: `/${node.id}`, query: node.state });
     if (node.command) {
       const [name, argument] = node.command;
       item.command = { command: `myCommitGraph.${name}`, title: node.label, arguments: [argument] };
@@ -268,9 +271,10 @@ class Sidebar {
   }
 }
 
+/** The editor colors the text of a row only through its address, so the made-up ones carry the state. */
 const stateColors = {
   provideFileDecoration(uri) {
-    const color = uri.scheme === STATE_SCHEME && STATE_COLORS[uri.query];
+    const color = [STATE_SCHEME, FILE_SCHEME].includes(uri.scheme) && STATE_COLORS[uri.query];
     return color ? { color: new vscode.ThemeColor(color) } : undefined;
   },
 };

@@ -13,13 +13,13 @@ function assertLinesConnect(rows) {
   }
 }
 
-test('layout keeps a straight history in one lane', () => {
+test('a history without branches is drawn as one straight line', () => {
   const rows = layout([{ sha: 'c', parents: ['b'] }, { sha: 'b', parents: ['a'] }, { sha: 'a', parents: [] }]);
   assert.deepEqual(rows.map((r) => r.lane), [0, 0, 0]);
   assert.deepEqual(rows[2].down, []);
 });
 
-test('layout opens a lane for a merge and closes it at the fork', () => {
+test('a merged branch has its own line, which ends at the commit it started from', () => {
   const rows = layout([
     { sha: 'm', parents: ['x', 'y'] }, { sha: 'y', parents: ['r'] }, { sha: 'x', parents: ['r'] }, { sha: 'r', parents: [] },
   ]);
@@ -41,7 +41,7 @@ test('the main branch keeps the first lane, and newer branches grow out of it', 
   assertLinesConnect(merged);
 });
 
-test('layout never breaks a line in random histories', () => {
+test('lines never have a gap, whatever the history looks like', () => {
   let seed = 7;
   const random = (n) => (seed = (seed * 48271) % 2147483647) % n;
   for (let round = 0; round < 200; round++) {
@@ -57,20 +57,16 @@ test('layout never breaks a line in random histories', () => {
   }
 });
 
-test('parseSearch reads the operators and leaves the text', () => {
-  assert.deepEqual(git.parseSearch('fix author:"Ann Lee" login file:app.js'), {
-    author: 'Ann Lee', file: 'app.js', change: '', text: 'fix login',
-  });
-});
-
 test('an empty repository loads without an error', async (t) => {
   const { repo } = makeRepo(t);
   const graph = await git.loadGraph(repo);
   assert.deepEqual(graph.rows, []);
 });
 
-test('a real repository gives rows, refs, details, stats and search', async (t) => {
-  const { repo, g, write } = makeRepo(t);
+/** main: "first commit", "add c", then a merge of feature/x, which renames a file. Plus a tag, a stash and unsaved work. */
+function makeProject(t) {
+  const made = makeRepo(t);
+  const { g, write } = made;
   write('a b.txt', 'one\ntwo\nthree\n');
   g('add', '.'); g('commit', '-qm', 'first commit');
   const root = g('rev-parse', 'HEAD');
@@ -79,36 +75,51 @@ test('a real repository gives rows, refs, details, stats and search', async (t) 
   const rename = g('rev-parse', 'HEAD');
   g('checkout', '-q', 'main');
   write('c.txt', 'needle\n'); g('add', '.'); g('commit', '-qm', 'add c');
+  const addC = g('rev-parse', 'HEAD');
   g('merge', '-q', '--no-ff', '-m', 'merge feature', 'feature/x');
   g('tag', '-a', 'v1', '-m', 'v1');
   write('c.txt', 'stashed\n'); write('new.txt', 'n\n'); g('stash', 'push', '-qu', '-m', 'my stash');
   write('c.txt', 'changed\n'); write('untracked.txt', 'u\n');
+  return { ...made, root, rename, addC };
+}
 
+test('the graph shows unsaved work first, then commits and one row for each stash', async (t) => {
+  const { repo } = makeProject(t);
   const graph = await git.loadGraph(repo);
   assertLinesConnect(graph.rows);
-  assert.equal(graph.head.branch, 'main');
   assert.equal(graph.rows[0].sha, git.WIP);
   assert.match(graph.rows[0].subject, /2 files/);
   assert.equal(graph.rows.filter((r) => r.stash).length, 1);
   assert.equal(graph.rows.length, 6, 'the hidden stash commits must not show');
+  assert.equal(graph.head.branch, 'main');
+  assert.deepEqual(graph.refs.filter((r) => r.current).map((r) => r.name), ['main']);
   assert.equal(graph.refs.find((r) => r.kind === 'tag').sha, graph.head.sha);
+});
 
-  const renamed = await git.getDetails(repo, rename);
-  assert.deepEqual(renamed.files, [{ path: 'ü.txt', oldPath: 'a b.txt', status: 'R', added: 0, deleted: 0 }]);
-  const first = await git.getDetails(repo, root);
-  assert.deepEqual(first.files, [{ path: 'a b.txt', oldPath: 'a b.txt', status: 'A', added: 3, deleted: 0 }]);
+test('a commit shows its files, with renames and line counts, and so do two compared commits', async (t) => {
+  const { repo, g, write, root, rename } = makeProject(t);
+  const filesOf = async (sha) => (await git.getDetails(repo, sha)).files;
+  assert.deepEqual(await filesOf(rename), [{ path: 'ü.txt', oldPath: 'a b.txt', status: 'R', added: 0, deleted: 0 }]);
+  assert.deepEqual(await filesOf(root), [{ path: 'a b.txt', oldPath: 'a b.txt', status: 'A', added: 3, deleted: 0 }]);
   assert.equal((await git.getStats(repo, [root]))[root].added, 3);
   assert.equal(await git.fileAt(repo, root, 'a b.txt'), 'one\ntwo\nthree\n');
-
-  assert.deepEqual(graph.refs.filter((r) => r.current).map((r) => r.name), ['main']);
   write('bin', '\0\x01'); g('add', 'bin'); g('commit', '-qm', 'binary');
   const compared = await git.compare(repo, root, g('rev-parse', 'HEAD'));
   assert.deepEqual(compared.files.map((f) => [f.path, f.status, f.added]), [['bin', 'A', null], ['c.txt', 'A', 1], ['ü.txt', 'R', 0]]);
+});
 
-  assert.deepEqual(await git.search(repo, { query: 'RENAME' }), [rename]);
-  assert.deepEqual(await git.search(repo, { query: root.slice(0, 7) }), [root]);
-  assert.equal((await git.search(repo, { query: 'file:C.txt author:ann change:needle' })).length, 1);
+test('search finds commits by text, commit ID, author, file and changed code, alone or together', async (t) => {
+  const { repo, root, rename, addC } = makeProject(t);
+  const find = (query) => git.search(repo, { query });
+  assert.deepEqual(await find('RENAME'), [rename]);
+  assert.deepEqual(await find(root.slice(0, 7)), [root]);
+  assert.deepEqual(await find('file:C.txt author:ann change:needle'), [addC]);
+  assert.deepEqual(await find('author:"Ann Lee" add file:c.txt'), [addC]);
+  assert.deepEqual(await find('author:"Bo Ray" add'), []);
+});
 
+test('one branch loads page by page, and names that are not branches or commits are refused', async (t) => {
+  const { repo } = makeProject(t);
   const page = await git.loadGraph(repo, { filter: 'refs/heads/feature/x', limit: 1 });
   assert.equal(page.hasMore, true);
   assert.equal(page.rows.length, 1);

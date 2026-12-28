@@ -256,9 +256,13 @@ async function search(repo, { filter = 'all', query, hideMerges = false, signal 
   return [...new Set([...bySha.split('\n'), ...byText.split('\n')].filter(Boolean))];
 }
 
-async function diffFiles(repo, base, sha) {
+const FILE_LIST = ['-M', '-z', '--raw', '--numstat'];
+
+const diffFiles = async (repo, base, sha) => parseFiles(await run(repo, ['diff-tree', '-r', ...FILE_LIST, base, sha]));
+
+function parseFiles(out) {
   // Git prints every file's status first (":mode mode id id M"), then every file's line counts ("3\t1\tpath").
-  const parts = splitZ(await run(repo, ['diff-tree', '-r', '-M', '-z', '--raw', '--numstat', base, sha]));
+  const parts = splitZ(out);
   const files = new Map();
   for (let i = 0; i < parts.length; i++) {
     if (parts[i].startsWith(':')) {
@@ -297,6 +301,36 @@ async function compare(repo, base, sha) {
   return { compared: true, base: assertSha(base), sha: assertSha(sha), files: await diffFiles(repo, base, sha) };
 }
 
+/**
+ * How the files on disk differ from a commit, in one folder ('' is the whole repository).
+ * 'A' is only on disk, 'D' is only in the commit. Ignored files are left out.
+ */
+async function compareWithDisk(repo, commit, folder) {
+  const paths = folder ? ['--', `:(top,literal)${folder}`] : ['--'];
+  const [changed, untracked] = await Promise.all([
+    run(repo, ['diff', '--no-ext-diff', '--no-relative', ...FILE_LIST, assertSha(commit), ...paths]).then(parseFiles),
+    run(repo, ['ls-files', '--others', '--exclude-standard', '-z', ...paths]).then(splitZ),
+  ]);
+  // Git calls a file deleted when it is on disk but not tracked yet, so look at what is really in it.
+  const onDisk = new Set(untracked);
+  const both = changed.filter((file) => file.status === 'D' && onDisk.has(file.path));
+  const isSame = await Promise.all(both.map((file) => isSameOnDisk(repo, commit, file.path)));
+  const same = new Set(both.filter((_, i) => isSame[i]).map((file) => file.path));
+  const known = new Set(changed.map((file) => file.path));
+  const files = changed.filter((file) => !same.has(file.path))
+    .map((file) => (file.status === 'D' && onDisk.has(file.path) ? { ...file, status: 'M', added: null, deleted: null } : file));
+  const fresh = untracked.filter((name) => !known.has(name)).map((name) => ({ path: name, oldPath: name, status: 'A', added: null, deleted: null }));
+  return [...files, ...fresh].sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/** Both must exist. */
+async function isSameOnDisk(repo, commit, file) {
+  const [then, now] = await Promise.all([
+    run(repo, ['rev-parse', `${assertSha(commit)}:${file}`]), run(repo, ['hash-object', '--', file]),
+  ]);
+  return then === now;
+}
+
 /** Added and deleted line totals for the rows on screen. Merge commits have none. */
 async function getStats(repo, shas) {
   const wanted = shas.filter((sha) => SHA.test(sha));
@@ -327,5 +361,5 @@ function fileAt(repo, sha, path) {
 }
 
 module.exports = {
-  MAIN_BRANCHES, WIP, run, short, assertSha, getHead, getRefs, getStashes, loadGraph, parseSearch, search, getDetails, compare, getStats, fileDiff, fileAt,
+  MAIN_BRANCHES, WIP, run, short, assertSha, getHead, getRefs, getStashes, loadGraph, search, getDetails, compare, compareWithDisk, isSameOnDisk, getStats, fileDiff, fileAt,
 };

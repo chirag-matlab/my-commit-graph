@@ -1,5 +1,6 @@
 import { el, ago, fullDate, shortSha, avatar } from './dom.js';
 import { fileTree, countFiles } from './files.js';
+import { icon } from './icons.js';
 
 const STATUS = { A: 'Added', M: 'Modified', D: 'Deleted', R: 'Renamed', C: 'Copied', T: 'Type changed', U: 'Conflict' };
 
@@ -7,15 +8,15 @@ function fileButton(file, details, { openFile, fileMenu }, showFolder = true) {
   const cut = file.path.lastIndexOf('/') + 1;
   const title = file.oldPath === file.path ? file.path : `${file.oldPath} → ${file.path}`;
   return el('li', {}, el('button', {
-    class: 'file', title, 'data-path': file.path,
+    class: `file file-${file.status}`, title, 'data-path': file.path,
     onclick: () => openFile(details, file),
     oncontextmenu: (event) => { event.preventDefault(); fileMenu(details, file, event); },
   },
     el('span', { class: `status status-${file.status}`, title: STATUS[file.status], 'aria-label': STATUS[file.status] }, file.status),
     el('span', { class: 'name' }, file.path.slice(cut)),
     el('span', { class: 'folder' }, showFolder ? file.path.slice(0, cut) : ''),
-    file.added !== null && el('span', { class: 'plus' }, `+${file.added}`),
-    file.deleted !== null && el('span', { class: 'minus' }, `−${file.deleted}`)));
+    file.added !== null && file.status !== 'D' && el('span', { class: 'plus' }, `+${file.added}`),
+    file.deleted !== null && file.status !== 'A' && el('span', { class: 'minus' }, `−${file.deleted}`)));
 }
 
 function treeItems(folder, details, actions) {
@@ -26,6 +27,17 @@ function treeItems(folder, details, actions) {
     ...folder.files.map((file) => fileButton(file, details, actions, false)),
   ];
 }
+
+/** One button, as in Source Control: it shows the current view, and a click changes to the other one. */
+export function viewAsButton(filesAs, setFilesAs) {
+  const [label, other] = filesAs === 'tree' ? ['View as List', 'list'] : ['View as Tree', 'tree'];
+  return el('button', { class: 'icon view-as', title: label, 'aria-label': label, onclick: () => setFilesAs(other) }, icon(filesAs));
+}
+
+/** details is handed back to the actions, so they know what the files belong to. */
+export const fileRows = (files, details, actions, filesAs) => (filesAs === 'tree'
+  ? treeItems(fileTree(files), details, actions)
+  : files.map((file) => fileButton(file, details, actions)));
 
 function commitInfo(details, select) {
   const [subject, ...rest] = details.message.split('\n');
@@ -69,11 +81,8 @@ export function renderDetails(details, { close, copy, select, openFile, fileMenu
       el('div', { class: 'file-pane' },
         el('div', { class: 'files-head' },
           el('h3', {}, `${details.files.length} changed ${details.files.length === 1 ? 'file' : 'files'}`),
-          ...[['list', 'List'], ['tree', 'Tree']].map(([mode, label]) =>
-            el('button', { 'aria-pressed': String(filesAs === mode), onclick: () => setFilesAs(mode) }, label))),
-        el('ul', { class: 'files' }, ...(filesAs === 'tree'
-          ? treeItems(fileTree(details.files), details, actions)
-          : details.files.map((file) => fileButton(file, details, actions))))),
+          viewAsButton(filesAs, setFilesAs)),
+        el('ul', { class: 'files' }, ...fileRows(details.files, details, actions, filesAs))),
       diffPane),
   ];
 }

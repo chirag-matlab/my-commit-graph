@@ -1,4 +1,5 @@
 'use strict';
+const path = require('node:path');
 const vscode = require('vscode');
 const git = require('./git');
 const { getBranches } = require('./branches');
@@ -166,7 +167,7 @@ const ACTIONS = {
     if (await confirm(`Delete the local branch ${ref.name}?`, 'Delete')) await git.run(repo, ['branch', '-d', '--', ref.name]);
   },
   async stashSave(repo) {
-    const message = await vscode.window.showInputBox({ prompt: 'Stash message (optional)', ignoreFocusOut: true });
+    const message = await vscode.window.showInputBox({ prompt: `Stash all changes in ${path.basename(repo)}. Message (optional)`, ignoreFocusOut: true });
     if (message !== undefined) await git.run(repo, ['stash', 'push', '-u', ...(message ? ['-m', message] : [])]);
   },
   async stashApply(repo, { sha }) {
@@ -182,7 +183,7 @@ const ACTIONS = {
   async push(repo) {
     const { branch } = await git.getHead(repo);
     if (!branch) throw new Error('Check out a branch before you push.');
-    if (await confirm(`Push ${branch}?`, 'Push')) return runRemote(repo, ['push']);
+    if (await confirm(`Push ${branch}?`, 'Push', `Repository: ${path.basename(repo)}`)) return runRemote(repo, ['push']);
   },
 };
 

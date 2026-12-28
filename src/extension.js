@@ -6,10 +6,14 @@ const { runAction } = require('./actions');
 const { GraphPanel, openDiff, contentProvider, VIEW_TYPE, FILE_SCHEME } = require('./panel');
 const { RepoStore } = require('./store');
 const { Sidebar, RepoList, stateColors, SECTION_NAMES } = require('./tree');
+const { FolderComparisonView } = require('./folderComparison');
 const compare = require('./compare');
 const git = require('./git');
 const { LineBlame, toggleLineBlame } = require('./blame');
 const { isFeatureUpdate, headline } = require('./news');
+
+const FINISHED = { fetch: 'Fetched', pull: 'Pulled', push: 'Pushed' };
+const MESSAGE_MS = 4000;
 
 /** Tell the user once what a new version brings. */
 async function announceUpdate({ globalState, extension, extensionUri }) {
@@ -29,6 +33,7 @@ function activate(context) {
   announceUpdate(context).catch((error) => console.error('My Commit Graph could not show its news:', error));
   const store = new RepoStore(context);
   const sidebar = new Sidebar(store);
+  new FolderComparisonView(store);
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
   status.name = 'My Commit Graph';
   status.text = '$(git-merge) Graph';
@@ -46,11 +51,15 @@ function activate(context) {
       vscode.window.showErrorMessage(error.message);
     }
   });
-  /** Run a Git action from the sidebar, with progress shown on the status bar. */
-  const action = (name) => command(name, (node) => vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Git is working…' }, async () => {
-    const { repo } = await store.open();
+  /** The repository of a file or folder that was right-clicked, or else the open one. */
+  const repoOf = async (clicked) => (clicked instanceof vscode.Uri ? (await compare.locate(clicked))?.repo : (await store.open()).repo);
+  /** Run a Git action from the sidebar or a file menu, with progress shown on the status bar. */
+  const action = (name) => command(name, (clicked) => vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Git is working…' }, async () => {
+    const repo = await repoOf(clicked);
+    if (!repo) return;
     try {
-      await runAction(repo, name, node?.target ?? {});
+      const result = await runAction(repo, name, clicked?.target ?? {});
+      if (result !== undefined && FINISHED[name]) vscode.window.setStatusBarMessage(`$(check) ${FINISHED[name]} ${path.basename(repo)}`, MESSAGE_MS);
     } finally {
       store.changes.fire();
     }
@@ -86,11 +95,16 @@ function activate(context) {
     command('showBranch', (node) => GraphPanel.show(context, store, node.command ? node.command[1] : node)),
     command('showCommit', (node) => GraphPanel.show(context, store, { repo: store.repo, filter: 'all', sha: node.target.sha })),
     command('openFile', ({ repo, ...change }) => openDiff(repo, change)),
-    ...['changeBase', 'compareWithCurrent', 'compareWithBranch', 'closeComparison', 'compareFile'].map((name) =>
+    ...['changeBase', 'compareWithCurrent', 'compareWithBranch', 'closeComparison', 'compareItem', 'changeFolderBranch', 'closeFolderComparison', 'openAllDifferences', 'openDifference'].map((name) =>
       command(name, (target) => compare[name](store, target))),
     command('loadMore', (more) => more()),
     command('openWorktree', ({ folder }) => vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(folder), { forceNewWindow: true })),
-    command('showRepo', ({ repo }) => GraphPanel.show(context, store, { repo, filter: 'all' })),
+    command('showRepo', async (clicked) => {
+      const repo = clicked instanceof vscode.Uri ? await repoOf(clicked) : clicked.repo;
+      if (!repo) return;
+      if ((await store.open(repo)).repo !== repo) throw new Error(`${path.basename(repo)} is not on your list. Tick it with the gear beside Repositories.`);
+      GraphPanel.show(context, store, { repo, filter: 'all' });
+    }),
     command('chooseRepos', () => store.choose()),
     command('switchRepo', async () => {
       const { repo, shown } = await store.open();

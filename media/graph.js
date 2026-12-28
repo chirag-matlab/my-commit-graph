@@ -357,7 +357,7 @@ function showDetails(data) {
       filesAs = mode;
       send('filesAs', { mode });
       showDetails(data);
-      details.querySelector('.files-head [aria-pressed="true"]').focus();
+      details.querySelector('.view-as').focus();
     },
     openFile: showFile,
     fileMenu: (from, file, event) => openMenu(event.clientX, event.clientY, [
@@ -516,7 +516,7 @@ listenForKeys([
   { key: 'b', label: 'Choose a branch', run: () => filterPicker.focus() },
   { key: 'r', label: 'Choose repositories', run: press(reposButton) },
   { key: 'f', label: 'Fetch', run: press(gitButtons.fetch) },
-  { key: 'l', label: 'Files as list or tree', run: () => details.querySelector('.files-head [aria-pressed="false"]')?.click() },
+  { key: 'l', label: 'Files as list or tree', run: () => details.querySelector('.view-as')?.click() },
   { key: 'c', label: 'Copy the commit ID', run: () => { if (view.selected && view.selected !== 'WIP') copy(view.selected); } },
 ]);
 

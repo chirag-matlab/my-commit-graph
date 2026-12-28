@@ -108,6 +108,7 @@ aside .files { flex: 1; min-height: 0; overflow: auto; }
 aside > header, .files-head { flex: none; }
 .files-head { display: flex; align-items: center; gap: 4px; min-height: 30px; margin: 4px 0; }
 .files-head h3 { flex: 1; margin: 0; }
+.view-as { border-color: transparent; }
 .files ul { padding-left: 14px; }
 .files summary { padding: 4px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .commit-info { flex: 0 1 280px; min-width: 180px; display: flex; flex-direction: column; padding: 10px 12px; }
@@ -120,6 +121,8 @@ aside > header, .files-head { flex: none; }
 .file .folder { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; color: var(--quiet); font-size: .9em; }
 .file[aria-current="true"] { background: var(--vscode-list-inactiveSelectionBackground); }
 .status { width: 14px; font-weight: 600; }
+.file-A .name, .file-A .folder { color: var(--vscode-gitDecoration-addedResourceForeground, #3fa35a); }
+.file-D .name, .file-D .folder { color: var(--vscode-gitDecoration-deletedResourceForeground, #d0504f); }
 .plus, .status-A { color: var(--vscode-gitDecoration-addedResourceForeground, #3fa35a); }
 .minus, .status-D, .status-U { color: var(--vscode-gitDecoration-deletedResourceForeground, #d0504f); }
 .status-M, .status-R { color: var(--vscode-gitDecoration-modifiedResourceForeground, #b8902a); }
@@ -140,6 +143,15 @@ aside > header, .files-head { flex: none; }
 .sign { width: 2ch; text-align: center; }
 .code { white-space: pre; padding-right: 12px; tab-size: 4; }
 .diff-part { padding: 2px 12px; min-height: 1.5em; color: var(--quiet); background: var(--vscode-diffEditor-unchangedRegionBackground, #8881); white-space: pre; }
+
+.compare-page { background: transparent; }
+.compare-page #app { padding: 6px 0 0 8px; }
+.compare-page .compared { flex: none; padding-right: 8px; overflow-wrap: anywhere; }
+.compare-page .files-head { padding-right: 8px; }
+.compare-page .files-head h3 { font-size: 1em; font-weight: 400; }
+.compare-page ul { list-style: none; margin: 0; padding-left: 0; }
+.compare-page .files { flex: 1; min-height: 0; overflow: auto; }
+.compare-page .files ul { padding-left: 14px; }
 
 .drop-panel { position: fixed; z-index: 9; top: 60px; right: 16px; bottom: 16px; width: 300px; overflow: auto; padding: 12px; border: 1px solid var(--vscode-focusBorder); border-radius: 8px; background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); box-shadow: 0 4px 20px #0007; }
 .drop-panel strong { display: block; }

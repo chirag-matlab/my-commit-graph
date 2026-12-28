@@ -33,7 +33,7 @@ class GraphPanel {
     const media = vscode.Uri.joinPath(context.extensionUri, 'media');
     panel.webview.options = { enableScripts: true, localResourceRoots: [media] };
     panel.iconPath = vscode.Uri.joinPath(media, 'icon.png');
-    panel.webview.html = html(panel.webview, media);
+    panel.webview.html = pageHtml(panel.webview, media, 'graph');
 
     const saved = vscode.workspace.onDidSaveTextDocument(() => this.refreshSoon());
     const changed = store.onDidChange(() => this.refreshSoon());
@@ -172,7 +172,8 @@ function fileUri(repo, sha, filePath) {
     if (!onDisk.startsWith(repo + path.sep)) throw new Error('That file is outside the repository.');
     return vscode.Uri.file(onDisk);
   }
-  return vscode.Uri.from({ scheme: FILE_SCHEME, path: `/${filePath}`, query: JSON.stringify({ repo, sha, filePath }) });
+  // The same path as the file on disk, or the editor shows every change as a rename.
+  return vscode.Uri.file(path.join(repo, filePath)).with({ scheme: FILE_SCHEME, query: JSON.stringify({ repo, sha, filePath }) });
 }
 
 const contentProvider = {
@@ -182,7 +183,8 @@ const contentProvider = {
   },
 };
 
-function html(webview, media) {
+/** page: the name of a script in media/. */
+function pageHtml(webview, media, page) {
   const uri = (file) => webview.asWebviewUri(vscode.Uri.joinPath(media, file));
   return `<!DOCTYPE html>
 <html lang="en">
@@ -193,11 +195,11 @@ function html(webview, media) {
 <link rel="stylesheet" href="${uri('graph.css')}">
 <title>My Commit Graph</title>
 </head>
-<body>
+<body class="${page}-page">
 <div id="app"></div>
-<script type="module" src="${uri('graph.js')}"></script>
+<script type="module" src="${uri(`${page}.js`)}"></script>
 </body>
 </html>`;
 }
 
-module.exports = { GraphPanel, openDiff, openRevisions, contentProvider, VIEW_TYPE, FILE_SCHEME };
+module.exports = { GraphPanel, openDiff, openRevisions, openOnDisk, fileUri, pageHtml, contentProvider, VIEW_TYPE, FILE_SCHEME };

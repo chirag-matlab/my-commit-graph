@@ -2,6 +2,8 @@ import { svg } from './dom.js';
 
 // Line drawings on a 16 by 16 grid.
 const PATHS = {
+  list: 'M2 3.5h12M2 8h12M2 12.5h12',
+  tree: 'M2 3h12M6 6.5h8M6 10h8M2 13.5h12',
   fetch: 'M13 8a5 5 0 0 1-9 3M3 8a5 5 0 0 1 9-3M12 2v3H9M4 14v-3h3',
   pull: 'M8 2v8M4.5 7 8 10.5 11.5 7M3 13.5h10',
   push: 'M8 11V3M4.5 6 8 2.5 11.5 6M3 13.5h10',
