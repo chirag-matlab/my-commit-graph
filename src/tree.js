@@ -13,7 +13,7 @@ const icon = (name, color) => new vscode.ThemeIcon(name, color && new vscode.The
 const STATE_SCHEME = 'my-commit-graph-state';
 const FILE_SCHEME = 'my-commit-graph-icon';
 const STATE_COLORS = {
-  pull: 'charts.orange', push: 'charts.green', gone: 'disabledForeground',
+  pull: 'charts.orange', push: 'charts.green', gone: 'disabledForeground', changed: 'gitDecoration.modifiedResourceForeground',
   newFile: 'gitDecoration.addedResourceForeground', deletedFile: 'gitDecoration.deletedResourceForeground',
 };
 const FILE_STATES = { A: 'newFile', D: 'deletedFile' };
@@ -50,14 +50,17 @@ function commitNode(repo, commit, parentId) {
 }
 
 /** The rows of a comparison: commits on each side, then the files that changed. */
+/** The words and the icon in one color, or grey when there is nothing to see. */
+const colored = (name, state) => ({ state: state || 'gone', icon: icon(name, STATE_COLORS[state || 'gone']) });
+
 async function comparisonNodes(view, repo, base, head, id) {
   const { ahead, behind, details } = await lists.compareRefs(repo, base.full, head.full);
   const { files } = details;
   return [
-    { id: `${id}/ahead`, label: `${plural(ahead, 'commit')} only in ${head.name}`, icon: icon('arrow-up'), children: ahead ? view.commits(repo, [head.full, `^${base.full}`], `${id}/ahead`) : undefined },
-    { id: `${id}/behind`, label: `${plural(behind, 'commit')} only in ${base.name}`, icon: icon('arrow-down'), children: behind ? view.commits(repo, [base.full, `^${head.full}`], `${id}/behind`) : undefined },
+    { id: `${id}/ahead`, label: `${plural(ahead, 'commit')} only in ${head.name}`, ...colored('arrow-up', ahead && 'push'), children: ahead ? view.commits(repo, [head.full, `^${base.full}`], `${id}/ahead`) : undefined },
+    { id: `${id}/behind`, label: `${plural(behind, 'commit')} only in ${base.name}`, ...colored('arrow-down', behind && 'pull'), children: behind ? view.commits(repo, [base.full, `^${head.full}`], `${id}/behind`) : undefined },
     {
-      id: `${id}/files`, label: plural(files.length, 'changed file'), description: `since ${head.name} split from ${base.name}`, icon: icon('files'),
+      id: `${id}/files`, label: plural(files.length, 'changed file'), description: `since ${head.name} split from ${base.name}`, ...colored('files', files.length && 'changed'),
       children: files.length ? files.map((file) => fileNode(repo, details, file, `${id}/files`)) : undefined,
     },
   ];
@@ -67,7 +70,7 @@ async function comparisonNodes(view, repo, base, head, id) {
 function compareNode(view, repo, base, head, id) {
   if (!base || base.full === head.full) return [];
   return [{
-    id: `${id}/compare`, label: `Compare with ${base.name}`, icon: icon('git-compare'), context: 'comparison',
+    id: `${id}/compare`, label: `Compare with ${base.name}`, icon: icon('git-compare', 'charts.blue'), context: 'comparison',
     children: () => comparisonNodes(view, repo, base, head, `${id}/compare`),
   }];
 }
