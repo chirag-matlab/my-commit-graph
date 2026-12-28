@@ -1,6 +1,7 @@
 import { el } from './dom.js';
 import { icon } from './icons.js';
 import { toggleMenu } from './menu.js';
+import { picker } from './picker.js';
 import { buttonTip } from './texts.js';
 
 const GIT = { fetch: ['Fetch', 'Fetching…'], pull: ['Pull', 'Pulling…'], push: ['Push', 'Pushing…'] };
@@ -13,8 +14,9 @@ export function toolbar(on) {
   let state = { look: 'compact', filter: 'all', hideMerges: false, hasFork: false, repoCount: 1, ahead: 0, behind: 0 };
   let working = null;
 
-  const repoPicker = el('select', { 'aria-label': 'Repository', tip: buttonTip('repo'), hidden: true, onchange: () => on.repo(repoPicker.value) });
-  const filterPicker = el('select', { class: 'filter', 'aria-label': 'Branches to show', tip: buttonTip('branch'), onchange: () => on.filter(filterPicker.value) });
+  const repoPicker = picker({ label: 'Repository', hint: 'Search repositories', tip: buttonTip('repo'), onChoose: on.repo });
+  const filterPicker = picker({ label: 'Branches to show', hint: 'Search branches and tags', tip: buttonTip('branch'), onChoose: on.filter });
+  repoPicker.node.hidden = true;
 
   const lookButton = el('button', { class: 'icon look', tip: () => buttonTip(state.look), onclick: on.look });
 
@@ -53,11 +55,11 @@ export function toolbar(on) {
   }
 
   return {
-    node: el('div', { class: 'toolbar' }, repoPicker, filterPicker, lookButton,
+    node: el('div', { class: 'toolbar' }, repoPicker.node, filterPicker.node, lookButton,
       el('div', { class: 'search' }, searchBox, matchCount, previous, next),
       el('div', { class: 'group' }, ...Object.values(gitButtons), more)),
     searchBox,
-    focusFilter: () => filterPicker.focus(),
+    openFilter: () => filterPicker.open(),
     /** Only one of fetch, pull and push can run at a time. */
     setGitBusy: (name, isBusy) => { working = isBusy ? name : null; labelGitButtons(); },
     setMatches: (text, hasAny) => { matchCount.textContent = text; previous.hidden = next.hidden = !hasAny; },
@@ -65,23 +67,21 @@ export function toolbar(on) {
     update: (change) => {
       state = { ...state, ...change };
       if (change.repos) {
-        repoPicker.replaceChildren(...change.repos.map(({ root, name }) => el('option', { value: root }, name)));
-        repoPicker.hidden = change.repos.length < 2;
+        repoPicker.set(change.repo, [{ options: change.repos.map(({ root, name }) => ({ value: root, text: name })) }]);
+        repoPicker.node.hidden = change.repos.length < 2;
       }
-      if (change.repo) repoPicker.value = change.repo;
       if (change.refs) {
-        const group = (label, kind) => {
-          const refs = change.refs.filter((ref) => ref.kind === kind);
-          return refs.length ? el('optgroup', { label }, ...refs.map((ref) => el('option', { value: ref.full }, ref.name))) : null;
-        };
-        filterPicker.replaceChildren(...[el('option', { value: 'all' }, 'All branches'), el('option', { value: 'current' }, `Current: ${state.head.branch ?? 'no branch'}`),
-          group('Branches', 'branch'), group('Remotes', 'remote'), group('Tags', 'tag')].filter(Boolean));
+        const group = (heading, kind) => ({ heading, options: change.refs.filter((ref) => ref.kind === kind).map((ref) => ({ value: ref.full, text: ref.name })) });
+        filterPicker.set(state.filter, [
+          { options: [{ value: 'all', text: 'All branches' }, { value: 'current', text: `Current: ${state.head.branch ?? 'no branch'}` }] },
+          group('Branches', 'branch'), group('Remotes', 'remote'), group('Tags', 'tag'),
+        ]);
         const track = change.refs.find((ref) => ref.current)?.track ?? ''; // as in "ahead 1, behind 9"
         const count = (word) => Number(track.match(new RegExp(`${word} (\\d+)`))?.[1] ?? 0);
         state = { ...state, ahead: count('ahead'), behind: count('behind') };
         labelGitButtons();
       }
-      filterPicker.value = state.filter;
+      filterPicker.set(state.filter);
       const word = { compact: 'Compact', timeline: 'Timeline' }[state.look];
       lookButton.setAttribute('aria-label', `${word} view. Change the view`);
       lookButton.replaceChildren(icon(state.look), el('span', { class: 'word' }, word));

@@ -3,14 +3,15 @@
 ## 1.0.0
 
 - **Two calmer views:** Compact shows more commits, and Timeline groups them by day. One button in the top bar, or `v`, changes between them.
-- **Your branch stands out:** only the branch you are on has color. Point at a grey line to follow it.
+- **Your branch stands out:** only the branch you are on has color. Point at a grey line to follow it, or click one of its commits to keep it colored.
 - **Every button explains itself:** rest the mouse on it to read what it does and what stays the same. Text that does not fit has a tooltip too.
 - The tooltip of a commit has its message, its ID and its size. Click a commit, then its ID, to copy the full ID.
 - Clicking a commit opens the changes of its first file right away, and clicking it again closes the panel.
 - Code in the changes has colors, and its line numbers are easy to read.
 - A comparison in the sidebar has colors: green for your commits, orange for theirs, and grey when there is nothing.
 - When a cherry-pick stored the same work several times, the row says `+2`. Its tooltip and the bottom panel list every ID and branch.
-- Everything that opens with a movement also closes with one, and changing to another commit or file moves too. The editor's **Reduce Motion** setting turns this off.
+- The branch and repository lists have a search box and a fixed height.
+- Everything that opens with a movement also closes with one, and changing the view, the commit or the file moves too. The editor's **Reduce Motion** setting turns this off.
 - My Branch Commits, Hide Merges and Choose Repositories are now in the **…** menu. Their keys are the same.
 - A commit's age now says when it was added to the branch, so it matches the order of the list. After a rebase, the tooltip also says when the work was written.
 

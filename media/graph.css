@@ -13,18 +13,25 @@ body { font: var(--text) var(--font); color: var(--ink); background: var(--page)
 .other { color: var(--other); }
 :focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 
-button, select, input { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: var(--corner-m); background: transparent; padding: 0 var(--space-2); min-height: var(--control); }
+button, input { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: var(--corner-m); background: transparent; padding: 0 var(--space-2); min-height: var(--control); }
 button { cursor: pointer; }
 button:hover:not(:disabled) { background: var(--press); }
 button[aria-pressed="true"] { background: var(--menu-chosen); color: var(--menu-chosen-ink); }
 button:disabled { opacity: .5; cursor: default; }
-select { background: var(--picker); color: var(--picker-ink); max-width: 180px; }
 input { background: var(--field); color: var(--field-ink); }
 input::placeholder { color: var(--field-hint); }
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); }
-.toolbar select { flex: 0 1 auto; min-width: 72px; }
-.toolbar .filter { max-width: 220px; }
+.picker-button { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 6px; min-width: 72px; max-width: 220px; padding-right: 6px; background: var(--picker); color: var(--picker-ink); }
+.picker-button .icon-drawing { transform: rotate(90deg); }
+.picker-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.picker { --from: translateY(-4px); position: fixed; z-index: 10; display: flex; flex-direction: column; gap: var(--space-1); width: max-content; min-width: 280px; max-width: min(420px, calc(100vw - 8px)); padding: var(--space-1); border: 1px solid var(--menu-edge); border-radius: var(--corner-l); background: var(--menu); color: var(--menu-ink); box-shadow: var(--shadow); }
+.picker input { flex: none; }
+.picker-list { flex: 1; min-height: 0; overflow: auto; }
+.picker-heading { margin: 0; padding: var(--space-1) var(--space-2); }
+.picker-option { display: flex; align-items: center; gap: var(--space-2); height: var(--control); padding: 0 var(--space-2); border-radius: var(--corner-s); cursor: pointer; }
+.picker-option.active { outline: 1px solid var(--chosen-edge); outline-offset: -1px; background: var(--menu-chosen); color: var(--menu-chosen-ink); }
+.picker-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group { display: flex; align-items: center; gap: var(--space-1); }
 .icon { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: var(--control); border-color: transparent; white-space: nowrap; }
 .icon:has(> .icon-drawing:only-child) { padding: 0; }

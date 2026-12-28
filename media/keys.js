@@ -14,7 +14,7 @@ export function listenForKeys(shortcuts) {
 
   addEventListener('keydown', (event) => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
-    if (event.target.closest('input, select, dialog, .menu')) return;
+    if (event.target.closest('input, dialog, .menu')) return;
     const shortcut = all.find(({ key }) => key === event.key);
     if (!shortcut) return;
     event.preventDefault();

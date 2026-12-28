@@ -236,6 +236,7 @@ function toggleLook() {
   if (view.rows.length) list.scrollTop = isChosenInSight ? view.place.top(chosen) - chosenTop : first && view.place.top(first);
   if (isChosenInSight) scrollToRow(chosen);
   draw();
+  appear(list);
 }
 
 // ---- drawing: only the rows on screen exist in the page ----
@@ -271,11 +272,13 @@ function draw({ onlyIfMoved = false } = {}) {
   });
 }
 
-/** The grey line under the pointer gets a color, to follow it among the others. */
+/** The line of the chosen commit and the grey line under the pointer get a color, to follow them among the others. */
 function lightLine() {
   for (const part of canvas.querySelectorAll('.lit')) part.classList.remove('lit');
-  if (litLine === null) return;
-  for (const part of canvas.querySelectorAll(`[data-line="${litLine}"]`)) part.classList.add('lit');
+  const chosen = view.rows[view.indexBySha.get(view.selected)];
+  for (const number of new Set([litLine, chosen && !chosen.own ? chosen.color : null])) {
+    if (number !== null) for (const part of canvas.querySelectorAll(`[data-line="${number}"]`)) part.classList.add('lit');
+  }
 }
 
 /** One request at a time. Holding an arrow key then skips the commits in between. */
@@ -577,7 +580,7 @@ const { openHelp } = listenForKeys([
   { key: '/', label: 'Search', run: () => searchBox.select() },
   { key: 'n', label: 'Next match', run: () => stepMatch(1) },
   { key: 'N', label: 'Previous match', run: () => stepMatch(-1) },
-  { key: 'b', label: 'Choose a branch', run: () => tools.focusFilter() },
+  { key: 'b', label: 'Choose a branch', run: () => tools.openFilter() },
   { key: 'r', label: 'Choose repositories', run: () => { if (repoTotal > 1) send('chooseRepos'); } },
   { key: 'f', label: 'Fetch', run: () => tools.node.querySelector('.fetch').click() },
   { key: 'l', label: 'Files as list or tree', run: () => details.querySelector('.view-as')?.click() },
