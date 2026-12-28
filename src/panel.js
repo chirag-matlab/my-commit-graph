@@ -1,0 +1,203 @@
+'use strict';
+const path = require('node:path');
+const vscode = require('vscode');
+const git = require('./git');
+const { runAction } = require('./actions');
+
+const VIEW_TYPE = 'myCommitGraph';
+const FILE_SCHEME = 'my-commit-graph';
+const REFRESH_DELAY_MS = 400;
+const MAX_ROWS = 200_000;
+const SHOWS_PROGRESS = new Set(['action', 'openFile', 'openOnDisk', 'diff', 'chooseRepos']);
+
+class GraphPanel {
+  static current;
+
+  /** Open the graph. A target ({ repo, filter, sha }) also chooses what it shows. */
+  static show(context, store, target) {
+    if (GraphPanel.current) {
+      GraphPanel.current.panel.reveal();
+      if (target) GraphPanel.current.go(target);
+      return;
+    }
+    const panel = vscode.window.createWebviewPanel(VIEW_TYPE, 'My Commit Graph', vscode.ViewColumn.Active, {
+      retainContextWhenHidden: true, // without this the page is rebuilt, and blank, on every return to the tab
+    });
+    new GraphPanel(panel, context, store).target = target;
+  }
+
+  constructor(panel, context, store) {
+    GraphPanel.current = this;
+    this.panel = panel;
+    this.store = store;
+    const media = vscode.Uri.joinPath(context.extensionUri, 'media');
+    panel.webview.options = { enableScripts: true, localResourceRoots: [media] };
+    panel.iconPath = vscode.Uri.joinPath(media, 'icon.png');
+    panel.webview.html = html(panel.webview, media);
+
+    const saved = vscode.workspace.onDidSaveTextDocument(() => this.refreshSoon());
+    const changed = store.onDidChange(() => this.refreshSoon());
+    panel.onDidChangeViewState(() => { if (panel.visible && this.missedChange) this.refreshSoon(); });
+    panel.webview.onDidReceiveMessage((message) => this.receive(message));
+    panel.onDidDispose(() => {
+      saved.dispose();
+      changed.dispose();
+      clearTimeout(this.timer);
+      this.searching?.abort();
+      GraphPanel.current = undefined;
+    });
+  }
+
+  go(target) {
+    return this.post('show', target);
+  }
+
+  post(type, data) {
+    return this.panel.webview.postMessage({ type, ...data });
+  }
+
+  async receive(message) {
+    let result;
+    try {
+      result = await this.handle(message);
+    } catch (error) {
+      this.post('error', { message: error.message, request: message.type });
+    }
+    if (SHOWS_PROGRESS.has(message.type)) this.post('done', { request: message.type, name: message.name, finished: result !== undefined });
+  }
+
+  async handle(message) {
+    if (message.type === 'load') return this.load(message);
+    if (message.type === 'chooseRepos') return this.store.choose();
+    if (message.type === 'filesAs') return void this.store.context.globalState.update('filesAs', message.mode === 'tree' ? 'tree' : 'list');
+    const { repo } = this.store;
+    if (!repo) return;
+    switch (message.type) {
+      case 'details':
+        return this.post('details', { details: await git.getDetails(repo, message.sha) });
+      case 'compare':
+        return this.post('details', { details: await git.compare(repo, message.base, message.sha) });
+      case 'stats':
+        return this.post('stats', { stats: await git.getStats(repo, message.shas) });
+      case 'search':
+        return this.search(repo, message);
+      case 'openFile':
+        return openDiff(repo, message);
+      case 'openOnDisk':
+        return openOnDisk(repo, message.path);
+      case 'diff':
+        return this.post('diff', { request: message.request, file: message.file, diff: await git.fileDiff(repo, message) });
+      case 'copy':
+        return vscode.env.clipboard.writeText(String(message.text));
+      case 'action':
+        try {
+          return await runAction(repo, message.name, message);
+        } finally {
+          this.refreshSoon(); // the file watcher usually sees the same change, so this joins the two
+        }
+    }
+  }
+
+  async load(message) {
+    const { repo: wanted, filter, limit, hideMerges, fresh, request, sha } = { ...message, ...this.target };
+    this.target = null;
+    const { repo, shown } = await this.store.open(wanted ?? undefined);
+    const safeLimit = Math.min(Math.max(Number(limit) || 1000, 1), MAX_ROWS);
+    const graph = await git.loadGraph(repo, { filter, limit: safeLimit, hideMerges });
+    const data = {
+      graph: { ...graph, hasMore: graph.hasMore && safeLimit < MAX_ROWS }, repo, repoCount: this.store.all.length,
+      filesAs: this.store.context.globalState.get('filesAs', 'list'),
+      repos: shown.map((root) => ({ root, name: path.basename(root) })),
+    };
+    // Most refreshes change nothing on screen, for example a second save of the same file.
+    const signature = JSON.stringify([data, safeLimit, hideMerges]);
+    const isSame = !fresh && signature === this.signature;
+    this.signature = signature;
+    this.post(isSame ? 'same' : 'graph', isSame ? { request } : { request, select: sha, ...data });
+  }
+
+  /** Only the newest search matters, so stop the one before it. */
+  async search(repo, { query, filter, hideMerges }) {
+    this.searching?.abort();
+    this.searching = new AbortController();
+    const { signal } = this.searching;
+    try {
+      this.post('results', { query, shas: await git.search(repo, { query, filter, hideMerges, signal }) });
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    }
+  }
+
+  refreshSoon() {
+    clearTimeout(this.timer);
+    this.missedChange = !this.panel.visible; // a hidden page waits until it is shown again
+    if (this.missedChange) return;
+    this.timer = setTimeout(() => this.post('changed', {}), REFRESH_DELAY_MS);
+  }
+}
+
+function openDiff(repo, { base, sha, file }) {
+  const left = { path: file.oldPath, sha: file.status === 'A' ? null : base };
+  const right = { path: file.path, sha: file.status === 'D' ? null : sha };
+  const label = sha === git.WIP ? 'uncommitted' : git.short(sha);
+  return openRevisions(repo, left, right, `${path.basename(file.path)} (${label})`);
+}
+
+/** Open the file as it is now, not as it was in the commit. */
+async function openOnDisk(repo, filePath) {
+  const uri = fileUri(repo, git.WIP, filePath);
+  try {
+    await vscode.workspace.fs.stat(uri);
+  } catch {
+    throw new Error(`${filePath} is not in your folder now. It was deleted, renamed, or is on another branch.`);
+  }
+  return vscode.commands.executeCommand('vscode.open', uri, { preview: false });
+}
+
+/** Each side is { path, sha }. A sha of WIP means the file on disk, and null means an empty side. */
+function openRevisions(repo, left, right, title) {
+  return vscode.commands.executeCommand('vscode.diff', fileUri(repo, left.sha, left.path), fileUri(repo, right.sha, right.path), title, { preview: canReuseTab() });
+}
+
+/** The editor replaces a preview tab (italic title). Let it replace our last diff, but never the user's own file. */
+function canReuseTab() {
+  const preview = vscode.window.tabGroups.activeTabGroup.tabs.find((tab) => tab.isPreview);
+  return !preview || preview.input?.original?.scheme === FILE_SCHEME;
+}
+
+/** The address of a file at a commit, or on disk for WIP. No commit means an empty side in the diff. */
+function fileUri(repo, sha, filePath) {
+  if (sha === git.WIP) {
+    const onDisk = path.resolve(repo, filePath);
+    if (!onDisk.startsWith(repo + path.sep)) throw new Error('That file is outside the repository.');
+    return vscode.Uri.file(onDisk);
+  }
+  return vscode.Uri.from({ scheme: FILE_SCHEME, path: `/${filePath}`, query: JSON.stringify({ repo, sha, filePath }) });
+}
+
+const contentProvider = {
+  provideTextDocumentContent(uri) {
+    const { repo, sha, filePath } = JSON.parse(uri.query);
+    return sha ? git.fileAt(repo, sha, filePath) : '';
+  },
+};
+
+function html(webview, media) {
+  const uri = (file) => webview.asWebviewUri(vscode.Uri.joinPath(media, file));
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src ${webview.cspSource};">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="${uri('graph.css')}">
+<title>My Commit Graph</title>
+</head>
+<body>
+<div id="app"></div>
+<script type="module" src="${uri('graph.js')}"></script>
+</body>
+</html>`;
+}
+
+module.exports = { GraphPanel, openDiff, openRevisions, contentProvider, VIEW_TYPE, FILE_SCHEME };

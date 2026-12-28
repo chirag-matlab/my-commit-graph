@@ -1,0 +1,87 @@
+# My Commit Graph
+
+See your Git history as a graph inside the editor. Everything runs on your computer with your own Git. No account is needed.
+
+![Click a commit, then a file, to see its changes](docs/details.gif)
+
+## Open it
+
+Click **Graph** in the bottom bar, or run **Open My Commit Graph** from the Command Palette.
+
+## What you can do
+
+- **See the graph:** branches, merges, tags, stashes and uncommitted changes.
+- **Read a commit:** click it to see the message and changed files at the bottom. Click a file to see its changes there. Right-click a file to open its changes, or the file itself, in an editor tab. Drag the top edge to resize. Use **List** or **Tree** to choose how files show.
+- **Compare two commits:** click one, then Cmd+click (Ctrl+click on Windows and Linux) another.
+- **Run Git actions:** right-click a commit to check out, branch, tag, merge, rebase, cherry-pick, revert or reset.
+
+## Sidebar
+
+Click the graph icon in the activity bar. Rest the mouse on the list to see its buttons. They choose what the list shows, and the blue one is open now. The **…** menu has fetch, pull and push. With several repositories, each one has its own row. The green one is open in the graph. Fetch, pull and push in the **…** menu work on that one, and right-clicking a repository does the same for any other. The gear beside **Repositories** chooses which ones show. Right-click a row for its actions.
+
+![Branch colors, and only the commits of your branch](docs/branches.gif)
+
+- **Commits:** the current branch, and whether it has commits to pull or push. Open a commit to see its files.
+- **Branches:** newest work first, in folders such as `fix/`. `↓9` means 9 commits to pull, `↑2` means 2 to push. Orange has commits to pull, green has work to push, and grey was deleted on the remote.
+- **Remotes:** every branch on each remote.
+- **Stashes:** open one to see its files. Apply or delete it from its row.
+- **Tags:** newest first.
+- **Worktrees:** which ones have changes or a missing folder. Open one in a new window.
+- **Contributors:** people with commits on the current branch, and their commits.
+
+## Cherry-pick by dragging
+
+![Drag a commit onto a branch](docs/cherry-pick.gif)
+
+- **In the graph:** drag a commit. A list of your branches appears. Drop the commit on one.
+- **In the sidebar:** drag a commit onto a branch in **Branches**.
+
+You stay on your own branch, and your files do not change unless you drop on the branch you are on. Nothing is pushed. A message offers **Undo**. If the commit conflicts, nothing changes and you can choose to go and fix it. Main branches such as `stage` ask first.
+
+## Line blame
+
+![Who changed this line, and why](docs/line-blame.gif)
+
+Put the cursor on a line to see who last changed it, when, and why. Rest the mouse on the grey text for the full message, what changed in that line, and links to the commit and its changes.
+
+Run **Turn Line Blame On or Off** from the Command Palette to hide it.
+
+## Compare
+
+- **A branch:** open a branch and then **Compare with origin/stage**. It lists the commits on each side and the changed files. The pencil on that row changes the branch to compare with.
+- **Any two branches:** right-click a branch and choose **Compare with Current Branch** or **Compare with Branch…**.
+- **One file:** right-click a file in the editor, the Explorer or the sidebar, and choose **Compare This File with Branch…**. The branch's version is on the left, yours is on the right.
+
+## Top bar
+
+- **⚙ (repositories):** tick the repositories you work on. Only those show, and the graph opens with the last one you used. Tick none to show all.
+- **Branch list:** choose all branches, the current branch, or one branch or tag.
+- **My Branch Commits:** show only the commits made since the current branch was created. Click again to show all branches.
+- **Hide Merges:** hide merge commits. It appears while a single branch with a known start is shown.
+- **Top:** select the newest commit. It appears at the bottom right after you scroll down.
+- **Fetch, Pull, Push:** The number beside Pull or Push is how many commits are waiting. Pull only fast-forwards. Push asks first.
+
+## Keyboard shortcuts
+
+Cmd+Alt+G (Ctrl+Alt+G on Windows and Linux) opens the graph. Inside the graph, press `?` to see all keys:
+
+`m` my branch commits, `h` hide merges, `t` top, `/` search, `n` and `N` next and previous match, `b` choose a branch, `r` choose repositories, `f` fetch, `l` files as list or tree, `c` copy the commit ID.
+
+Pull and Push have no shortcut on purpose.
+
+## Search
+
+- `login error` finds text in commit messages. A commit ID also works.
+- `author:ann` finds commits by a person.
+- `file:app.js` finds commits that changed a file.
+- `change:getUser` finds commits that added or removed that code.
+
+Press Enter for the next match and Shift+Enter for the previous one.
+
+## Good to know
+
+- The branch you are on is the first line. Other branches grow out of it.
+- A cherry-pick stores a copy of a commit. When a branch holds only copies, with the same files, it shares the line of the originals and its label has a dashed border.
+- Git does not always record where a branch started. The graph then uses the nearest commit shared with a main branch, such as `stage` or `main`.
+- Main branches, and new branches without commits, show their full history.
+- The extension stays off in folders you do not trust.

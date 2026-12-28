@@ -1,0 +1,47 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const git = require('../src/git');
+const { makeRepo } = require('./helpers');
+
+/** main has A and B. "two" starts at A and copies B. "three" starts before A and copies both. */
+function start(t) {
+  const made = makeRepo(t);
+  const { repo, g, write } = made;
+  const commit = (name) => { write(name, name); g('add', '.'); g('commit', '-qm', name); };
+  commit('base'); commit('A'); commit('B');
+  g('checkout', '-qb', 'two', 'main~1'); g('cherry-pick', 'main');
+  g('checkout', '-qb', 'three', 'main~2'); g('cherry-pick', 'main~1', 'main');
+  const show = async () => {
+    const graph = await git.loadGraph(repo);
+    const at = (sha) => graph.copies[sha] ?? sha;
+    return graph.rows.map((row) => [row.lane, row.subject, graph.refs.filter((ref) => at(ref.sha) === row.sha).map((ref) => ref.name).join()]);
+  };
+  return { ...made, commit, show };
+}
+
+test('branches with only copied work share one line, whichever branch you are on', async (t) => {
+  const { g, show } = start(t);
+  const oneLine = [[0, 'B', 'main,three,two'], [0, 'A', ''], [0, 'base', '']];
+  for (const branch of ['three', 'two', 'main']) {
+    g('checkout', '-q', branch);
+    assert.deepEqual(await show(), oneLine, `on ${branch}`);
+  }
+});
+
+test('a branch with its own work keeps its line, and the branch you are on is first', async (t) => {
+  const { g, commit, show } = start(t);
+  commit('mine');
+  assert.deepEqual((await show()).map(([lane, subject, names]) => [lane, subject, names]).filter(([lane]) => lane === 0).map(([, subject]) => subject), ['mine', 'B', 'A', 'base']);
+  g('checkout', '-q', 'main');
+  const rows = await show();
+  assert.ok(rows.some(([lane, subject, names]) => lane > 0 && subject === 'mine' && names === 'three'));
+  assert.deepEqual(rows.filter(([lane]) => lane === 0).map(([, subject]) => subject), ['B', 'A', 'base']);
+});
+
+test('a copied fix on a branch without the rest of the work is not joined', async (t) => {
+  const { g, show } = start(t);
+  g('checkout', '-qb', 'release', 'main~2'); g('cherry-pick', 'main');
+  g('checkout', '-q', 'main');
+  assert.ok((await show()).some(([lane, subject, names]) => lane > 0 && subject === 'B' && names === 'release'));
+});

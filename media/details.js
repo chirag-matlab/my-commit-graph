@@ -1,0 +1,79 @@
+import { el, ago, fullDate, shortSha, avatar } from './dom.js';
+import { fileTree, countFiles } from './files.js';
+
+const STATUS = { A: 'Added', M: 'Modified', D: 'Deleted', R: 'Renamed', C: 'Copied', T: 'Type changed', U: 'Conflict' };
+
+function fileButton(file, details, { openFile, fileMenu }, showFolder = true) {
+  const cut = file.path.lastIndexOf('/') + 1;
+  const title = file.oldPath === file.path ? file.path : `${file.oldPath} → ${file.path}`;
+  return el('li', {}, el('button', {
+    class: 'file', title, 'data-path': file.path,
+    onclick: () => openFile(details, file),
+    oncontextmenu: (event) => { event.preventDefault(); fileMenu(details, file, event); },
+  },
+    el('span', { class: `status status-${file.status}`, title: STATUS[file.status], 'aria-label': STATUS[file.status] }, file.status),
+    el('span', { class: 'name' }, file.path.slice(cut)),
+    el('span', { class: 'folder' }, showFolder ? file.path.slice(0, cut) : ''),
+    file.added !== null && el('span', { class: 'plus' }, `+${file.added}`),
+    file.deleted !== null && el('span', { class: 'minus' }, `−${file.deleted}`)));
+}
+
+function treeItems(folder, details, actions) {
+  return [
+    ...folder.folders.map((inner) => el('li', {}, el('details', { open: true },
+      el('summary', { title: inner.name }, inner.name, el('span', { class: 'quiet' }, ` ${countFiles(inner)}`)),
+      el('ul', {}, ...treeItems(inner, details, actions))))),
+    ...folder.files.map((file) => fileButton(file, details, actions, false)),
+  ];
+}
+
+function commitInfo(details, select) {
+  const [subject, ...rest] = details.message.split('\n');
+  const body = rest.join('\n').trim();
+  return el('div', { class: 'commit-info' },
+    el('div', { class: 'message-box', tabindex: '0', role: 'region', 'aria-label': 'Commit message' },
+      el('p', { class: 'full-subject' }, subject), body && el('pre', {}, body)),
+    el('p', { class: 'person', title: fullDate(details.time) },
+      avatar(details.author), el('span', {}, details.author), el('span', { class: 'quiet' }, ago(details.time))),
+    details.committer !== details.author
+      && el('p', { class: 'quiet' }, `Committed by ${details.committer}, ${ago(details.commitTime)}`),
+    details.parents.length > 0 && el('p', { class: 'quiet' }, details.parents.length > 1 ? 'Parents: ' : 'Parent: ',
+      ...details.parents.map((sha) => el('button', { class: 'link', onclick: () => select(sha) }, shortSha(sha)))));
+}
+
+/** Shown while Git reads the files of a commit. */
+export function renderPending(row, { close, diffPane }) {
+  return [
+    el('header', {}, el('h2', {}, row.sha === 'WIP' ? 'Uncommitted changes' : shortSha(row.sha)),
+      el('button', { 'aria-label': 'Close details', onclick: close }, '✕')),
+    el('div', { class: 'details-body' },
+      row.sha !== 'WIP' && el('div', { class: 'commit-info' }, el('div', { class: 'message-box' }, el('p', { class: 'full-subject' }, row.subject))),
+      el('div', { class: 'file-pane' }, el('div', { class: 'files-head' }, el('h3', { class: 'quiet', role: 'status' }, 'Loading files…'))),
+      diffPane),
+  ];
+}
+
+/** The message, the files, and the changes of the open file, side by side. */
+export function renderDetails(details, { close, copy, select, openFile, fileMenu, filesAs, setFilesAs, diffPane }) {
+  const isCommit = details.sha !== 'WIP' && !details.compared;
+  const title = details.compared
+    ? `Compare ${shortSha(details.base)} → ${shortSha(details.sha)}`
+    : isCommit ? shortSha(details.sha) : 'Uncommitted changes';
+  const actions = { openFile, fileMenu };
+  return [
+    el('header', {}, el('h2', {}, title),
+      isCommit && el('button', { onclick: () => copy(details.sha) }, 'Copy ID'),
+      el('button', { 'aria-label': 'Close details', onclick: close }, '✕')),
+    el('div', { class: 'details-body' },
+      isCommit && commitInfo(details, select),
+      el('div', { class: 'file-pane' },
+        el('div', { class: 'files-head' },
+          el('h3', {}, `${details.files.length} changed ${details.files.length === 1 ? 'file' : 'files'}`),
+          ...[['list', 'List'], ['tree', 'Tree']].map(([mode, label]) =>
+            el('button', { 'aria-pressed': String(filesAs === mode), onclick: () => setFilesAs(mode) }, label))),
+        el('ul', { class: 'files' }, ...(filesAs === 'tree'
+          ? treeItems(fileTree(details.files), details, actions)
+          : details.files.map((file) => fileButton(file, details, actions))))),
+      diffPane),
+  ];
+}

@@ -1,0 +1,331 @@
+'use strict';
+const { execFile } = require('node:child_process');
+const path = require('node:path');
+const { layout } = require('./lanes');
+const { findCopies } = require('./copies');
+const { parseDiff } = require('./diff');
+
+const WIP = 'WIP';
+const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
+const MAX_SEARCH_RESULTS = 5000;
+const MAIN_BRANCHES = new Set(['main', 'master', 'stage', 'staging', 'develop', 'development', 'dev', 'qa', 'production']);
+const TRUNK_ORDER = ['main', 'master', 'production', 'stage', 'staging', 'development', 'develop', 'dev'];
+const SHA = /^[0-9a-f]{40,64}$/;
+const LOG_FORMAT = '%H%x1f%T%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s';
+
+/**
+ * On a Mac, /usr/bin/git is a launcher that looks up the real Git on every call, which takes far longer
+ * than most commands. Look it up once. Any other Git on the PATH is used as it is.
+ */
+async function findGit() {
+  if (process.platform !== 'darwin') return 'git';
+  const ask = (file, args) => new Promise((resolve) => {
+    execFile(file, args, (error, stdout) => resolve(error ? '' : stdout.trim()));
+  });
+  if ((await ask('/usr/bin/which', ['git'])) !== '/usr/bin/git') return 'git';
+  return (await ask('/usr/bin/xcrun', ['--find', 'git'])) || 'git';
+}
+let gitPath;
+
+async function run(repo, args, { okCodes = [0], signal, input } = {}) {
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_EDITOR: 'true' };
+  const fullArgs = ['-c', 'color.ui=false', '-c', 'log.showSignature=false', ...args];
+  gitPath ??= findGit();
+  const file = await gitPath;
+  return new Promise((resolve, reject) => {
+    const child = execFile(file, fullArgs, { cwd: repo, env, maxBuffer: MAX_OUTPUT_BYTES, signal }, (error, stdout, stderr) => {
+      if (!error || okCodes.includes(error.code)) return resolve(stdout);
+      reject(new Error((stderr || stdout || error.message).trim()));
+    });
+    if (input === undefined) return;
+    child.stdin.on('error', () => {}); // Git can stop before it reads everything. Its exit code tells why.
+    child.stdin.end(input);
+  });
+}
+
+const splitZ = (text) => text.split('\0').filter(Boolean);
+const short = (sha) => sha.slice(0, 8);
+
+function assertSha(sha) {
+  if (!SHA.test(sha)) throw new Error('Invalid commit id.');
+  return sha;
+}
+
+async function getHead(repo) {
+  const [branch, sha] = await Promise.all([
+    run(repo, ['symbolic-ref', '-q', '--short', 'HEAD'], { okCodes: [0, 1] }),
+    run(repo, ['rev-parse', '-q', '--verify', 'HEAD'], { okCodes: [0, 1] }),
+  ]);
+  return { branch: branch.trim() || null, sha: sha.trim() || null };
+}
+
+async function getRefs(repo) {
+  const format = '%(refname)%1f%(objectname)%1f%(*objectname)%1f%(upstream:track,nobracket)%1f%(symref)%1f%(HEAD)';
+  const out = await run(repo, ['for-each-ref', `--format=${format}`, 'refs/heads', 'refs/remotes', 'refs/tags']);
+  const kinds = { heads: 'branch', remotes: 'remote', tags: 'tag' };
+  return out.split('\n').filter(Boolean).map((line) => {
+    const [full, object, peeled, track, symref, mark] = line.split('\x1f');
+    const [, group, ...rest] = full.split('/');
+    return { full, name: rest.join('/'), kind: kinds[group], sha: peeled || object, track, symref, current: mark === '*' };
+  }).filter((ref) => !ref.symref);
+}
+
+async function getStashes(repo) {
+  const out = await run(repo, ['stash', 'list', '-z', '--format=%H%x1f%P%x1f%gd']);
+  return splitZ(out).map((record) => {
+    const [sha, parents, name] = record.split('\x1f');
+    return { sha, parents: parents.split(' '), name };
+  });
+}
+
+async function getWorkingFiles(repo) {
+  const parts = splitZ(await run(repo, ['status', '--porcelain=v1', '-z', '-uall']));
+  const files = [];
+  for (let i = 0; i < parts.length; i++) {
+    const code = parts[i].slice(0, 2);
+    const path = parts[i].slice(3);
+    const renamed = /[RC]/.test(code);
+    const oldPath = renamed ? parts[++i] : path;
+    const status = code === '??' ? 'A' : renamed ? 'R' : code.trim()[0];
+    files.push({ path, oldPath, status, added: null, deleted: null });
+  }
+  return files;
+}
+
+/** The branch name without the remote's name in front. */
+const nameOf = (ref) => (ref.kind === 'remote' ? ref.name.slice(ref.name.indexOf('/') + 1) : ref.name);
+
+/**
+ * The commit a branch was created from, or null when there is none to show (a main branch, a tag).
+ * Git does not store this. The branch's own log knows it for branches made on this computer.
+ * Otherwise take the nearest commit shared with a main branch.
+ */
+async function findFork(repo, branch, refs) {
+  if (!branch || branch.kind === 'tag' || MAIN_BRANCHES.has(nameOf(branch))) return null;
+  // First parents only: merging stage into the branch, or the branch into stage, does not move the start.
+  const chain = async (full) => (await run(repo, ['rev-list', '--first-parent', full, '--'])).split('\n').filter(Boolean);
+  const own = new Map((await chain(branch.full)).map((sha, i) => [sha, i]));
+
+  if (branch.kind === 'branch') {
+    const log = await run(repo, ['reflog', 'show', '--format=%H%x1f%gs', branch.full, '--']);
+    const [sha, note = ''] = log.trim().split('\n').at(-1).split('\x1f');
+    const copiedFromRemote = note.endsWith(`/${branch.name}`); // starts at the remote branch's tip, not at its start
+    if (note.startsWith('branch: Created from') && !copiedFromRemote && own.get(sha) > 0) return sha;
+  }
+  const mains = refs.filter((ref) => ref.kind !== 'tag' && MAIN_BRANCHES.has(nameOf(ref)));
+  const shared = (await Promise.all(mains.map((ref) => chain(ref.full))))
+    .map((shas) => shas.find((sha) => own.has(sha)))
+    .filter((sha) => own.get(sha) > 0);
+  return shared.sort((x, y) => own.get(x) - own.get(y))[0] ?? null;
+}
+
+/** Commits that "git pull" merged in from the same branch on the remote. They belong to the branch too. */
+async function pulledTips(repo, ref, fork) {
+  const name = nameOf(ref);
+  const out = await run(repo, ['log', '-z', '--first-parent', '--merges', '--format=%P%x1f%s', ref.full, `^${fork}`, '--']);
+  return splitZ(out).map((record) => record.split('\x1f')).filter(([, subject]) =>
+    subject.startsWith(`Merge branch '${name}' of `)
+    || subject.match(/^Merge remote-tracking branch '[^/]+\/(.+?)'/)?.[1] === name)
+    .flatMap(([parents]) => parents.split(' ').slice(1));
+}
+
+const starts = new Map();
+
+/** Turn the branch filter into revision arguments. Unknown refs are rejected. */
+async function revisions(repo, filter, refs, head, stashes) {
+  const headArg = head.sha ? ['HEAD'] : [];
+  if (filter === 'all') {
+    return { revs: [...headArg, '--branches', '--remotes', '--tags', ...stashes.map((s) => s.sha)], fork: null };
+  }
+  const ref = refs.find((r) => (filter === 'current' ? r.current : r.full === filter));
+  if (!ref && filter !== 'current') throw new Error('That branch no longer exists.');
+  const revs = ref ? [ref.full] : headArg;
+  // The start of a branch only moves when the branch or a main branch does, so remember it.
+  const mains = refs.filter((r) => r.kind !== 'tag' && MAIN_BRANCHES.has(nameOf(r)));
+  const key = JSON.stringify([repo, ref?.full, ref?.sha, mains.map((r) => r.sha)]);
+  if (!starts.has(key)) {
+    const found = await findFork(repo, ref, refs);
+    starts.set(key, { fork: found, pulled: found ? await pulledTips(repo, ref, found) : [] });
+  }
+  const { fork, pulled } = starts.get(key);
+  if (!fork) return { revs, fork };
+  // "fork^!" keeps the fork commit itself and leaves out everything before it.
+  return { revs: ['--first-parent', ...revs, ...pulled, `${fork}^!`], fork };
+}
+
+function parseLog(out) {
+  return splitZ(out).map((record) => {
+    const [sha, tree, parents, author, email, time, ...subject] = record.split('\x1f');
+    return {
+      sha, tree, author, email, time: Number(time),
+      parents: parents ? parents.split(' ') : [],
+      subject: subject.join('\x1f'),
+    };
+  });
+}
+
+/** The newest commit of the main branch: "main" before "stage" and the rest, local or remote, whichever is newer. */
+function findMain(commits, refs) {
+  const rowOf = new Map(commits.map((commit, i) => [commit.sha, i]));
+  for (const name of TRUNK_ORDER) {
+    const rows = refs.filter((ref) => ref.kind !== 'tag' && nameOf(ref) === name && rowOf.has(ref.sha)).map((ref) => rowOf.get(ref.sha));
+    if (!rows.length) continue;
+    return commits[Math.min(...rows)].sha;
+  }
+  return undefined;
+}
+
+async function loadGraph(repo, { filter: wanted = 'all', limit = 1000, hideMerges = false } = {}) {
+  const [head, refs, stashes, working] = await Promise.all([
+    getHead(repo), getRefs(repo), getStashes(repo), getWorkingFiles(repo),
+  ]);
+  // A saved filter can name a branch that is gone, or one from another repository.
+  const filter = wanted === 'current' || refs.some((ref) => ref.full === wanted) ? wanted : 'all';
+  const { revs, fork } = await revisions(repo, filter, refs, head, stashes);
+  const raw = revs.length
+    ? parseLog(await run(repo, ['log', '-z', '--date-order', `--format=${LOG_FORMAT}`, '-n', String(limit + 1), ...revs, '--']))
+    : [];
+
+  // A stash also has hidden "index" and "untracked" parent commits. Leave those out.
+  const stashBySha = new Map(stashes.map((s) => [s.sha, s]));
+  const hidden = new Set(stashes.flatMap((s) => s.parents.slice(1)));
+  const isShown = (c) => !hidden.has(c.sha) && !(fork && hideMerges && c.parents.length > 1 && c.sha !== fork);
+  const bySha = new Map(raw.map((c) => [c.sha, c]));
+  const nextShown = (sha) => {
+    let commit = bySha.get(sha);
+    while (commit && !isShown(commit)) commit = bySha.get(commit.parents[0]);
+    return commit?.sha ?? sha;
+  };
+  const commits = raw.slice(0, limit).filter(isShown).map((c) => {
+    if (fork) {
+      // Lines skip hidden merges, and leave out branches that are not on screen.
+      const parents = c.sha === fork ? [] : c.parents.filter((sha, i) => i === 0 || bySha.has(sha)).map(nextShown);
+      return { ...c, parents: [...new Set(parents)], isFork: c.sha === fork };
+    }
+    const stash = stashBySha.get(c.sha);
+    return stash ? { ...c, parents: c.parents.slice(0, 1), stash: stash.name } : c;
+  });
+  if (working.length && (filter === 'all' || filter === 'current')) {
+    commits.unshift({
+      sha: WIP, parents: head.sha ? [head.sha] : [], author: '', email: '', time: null,
+      subject: `Uncommitted changes (${working.length} ${working.length === 1 ? 'file' : 'files'})`,
+    });
+  }
+  // The branch you are on is the first line, with uncommitted work on top of it. The main branch comes next.
+  const isLoaded = (sha) => commits.some((commit) => commit.sha === sha);
+  const first = commits[0]?.sha === WIP ? WIP : isLoaded(head.sha) ? head.sha : null;
+  const main = findMain(commits, refs);
+  const named = new Set([head.sha, ...refs.map((ref) => ref.sha)]);
+  const copies = fork ? new Map() : findCopies(commits, [first, main].filter(Boolean), named);
+  const shown = commits.filter((commit) => !copies.has(commit.sha));
+  const lines = layout(shown, fork ? undefined : first ?? main);
+  return {
+    head, refs, filter, fork, copies: Object.fromEntries(copies), hasMore: raw.length > limit,
+    rows: shown.map(({ tree, ...commit }, i) => ({ ...commit, ...lines[i] })),
+  };
+}
+
+function parseSearch(query) {
+  const found = { author: '', file: '', change: '' };
+  const text = query.replace(/\b(author|file|change):(?:"([^"]*)"|(\S+))/g, (_, key, quoted, word) => {
+    found[key] = quoted ?? word;
+    return ' ';
+  }).trim().replace(/\s+/g, ' ');
+  return { ...found, text };
+}
+
+async function search(repo, { filter = 'all', query, hideMerges = false, signal }) {
+  const { author, file, change, text } = parseSearch(query);
+  if (!author && !file && !change && !text) return [];
+  const [head, refs, stashes] = await Promise.all([getHead(repo), getRefs(repo), getStashes(repo)]);
+  const { revs, fork } = await revisions(repo, filter, refs, head, stashes);
+  if (!revs.length) return [];
+  const args = ['log', '--date-order', '--format=%H', '-i', '-F', '-n', String(MAX_SEARCH_RESULTS)];
+  if (text) args.push(`--grep=${text}`);
+  if (author) args.push(`--author=${author}`);
+  if (change) args.push(`-S${change}`);
+  if (fork && hideMerges) args.push('--no-merges');
+  args.push(...revs, '--');
+  if (file) args.push(`:(icase)*${file}*`);
+
+  const isSha = /^[0-9a-f]{4,64}$/i.test(text);
+  const [byText, bySha] = await Promise.all([
+    run(repo, args, { signal }),
+    isSha ? run(repo, ['rev-parse', '-q', '--verify', `${text}^{commit}`], { okCodes: [0, 1, 128] }) : '',
+  ]);
+  return [...new Set([...bySha.split('\n'), ...byText.split('\n')].filter(Boolean))];
+}
+
+async function diffFiles(repo, base, sha) {
+  // Git prints every file's status first (":mode mode id id M"), then every file's line counts ("3\t1\tpath").
+  const parts = splitZ(await run(repo, ['diff-tree', '-r', '-M', '-z', '--raw', '--numstat', base, sha]));
+  const files = new Map();
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i].startsWith(':')) {
+      const status = parts[i].split(' ')[4][0];
+      const oldPath = parts[++i];
+      const path = status === 'R' || status === 'C' ? parts[++i] : oldPath;
+      files.set(path, { path, oldPath, status });
+      continue;
+    }
+    const [added, deleted, samePath] = parts[i].split('\t');
+    if (!samePath) i += 2; // a rename lists the old and new path separately
+    const toCount = (value) => (value === '-' ? null : Number(value)); // "-" means a binary file
+    Object.assign(files.get(samePath || parts[i]), { added: toCount(added), deleted: toCount(deleted) });
+  }
+  return [...files.values()];
+}
+
+async function getDetails(repo, sha) {
+  if (sha === WIP) {
+    const { sha: base } = await getHead(repo);
+    return { sha, base, files: await getWorkingFiles(repo) };
+  }
+  assertSha(sha);
+  const out = await run(repo, ['show', '-s', '--format=%P%x1f%an%x1f%at%x1f%cn%x1f%ct%x1f%B', sha]);
+  const [parentText, author, time, committer, commitTime, ...body] = out.split('\x1f');
+  const parents = parentText ? parentText.split(' ') : [];
+  const base = parents[0] ?? (await run(repo, ['hash-object', '-t', 'tree', '/dev/null'])).trim();
+  return {
+    sha, base, parents, author, committer,
+    time: Number(time), commitTime: Number(commitTime),
+    message: body.join('\x1f').trim(), files: await diffFiles(repo, base, sha),
+  };
+}
+
+async function compare(repo, base, sha) {
+  return { compared: true, base: assertSha(base), sha: assertSha(sha), files: await diffFiles(repo, base, sha) };
+}
+
+/** Added and deleted line totals for the rows on screen. Merge commits have none. */
+async function getStats(repo, shas) {
+  const wanted = shas.filter((sha) => SHA.test(sha));
+  if (!wanted.length) return {};
+  const out = await run(repo, ['log', '--no-walk=unsorted', '--shortstat', '--format=%x1e%H', ...wanted, '--']);
+  const total = (block, word) => Number(block.match(new RegExp(`(\\d+) ${word}`))?.[1] ?? 0);
+  return Object.fromEntries(out.split('\x1e').filter(Boolean).map((block) => [
+    block.split('\n')[0],
+    { files: total(block, 'files? changed'), added: total(block, 'insertion'), deleted: total(block, 'deletion') },
+  ]));
+}
+
+/** The changed lines of one file between two commits, or between a commit and the files on disk (WIP). */
+async function fileDiff(repo, { base, sha, file }) {
+  const from = base ? assertSha(base) : (await run(repo, ['hash-object', '-t', 'tree', '/dev/null'])).trim();
+  const options = ['--no-ext-diff', '--no-textconv', '--submodule=short', '-M'];
+  const paths = [...new Set([file.oldPath, file.path])];
+  // Literal, because names such as "[id].js" would otherwise be read as patterns.
+  const out = await run(repo, ['--literal-pathspecs', 'diff', ...options, from, ...(sha === WIP ? [] : [assertSha(sha)]), '--', ...paths]);
+  if (out || sha !== WIP || file.status !== 'A') return parseDiff(out);
+  // Git leaves out files it does not track yet, so compare the file with nothing. Exit code 1 means "different".
+  if (!path.resolve(repo, file.path).startsWith(repo + path.sep)) throw new Error('That file is outside the repository.');
+  return parseDiff(await run(repo, ['diff', '--no-index', ...options, '--', '/dev/null', file.path], { okCodes: [0, 1] }));
+}
+
+function fileAt(repo, sha, path) {
+  return run(repo, ['show', `${assertSha(sha)}:${path}`]);
+}
+
+module.exports = {
+  MAIN_BRANCHES, WIP, run, short, assertSha, getHead, getRefs, getStashes, loadGraph, parseSearch, search, getDetails, compare, getStats, fileDiff, fileAt,
+};
