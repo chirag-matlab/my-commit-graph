@@ -106,7 +106,7 @@ export function renderRow(row, index, view) {
     row.isFork && el('span', { class: 'pill dashed' }, 'Branch starts here'),
     ...labelsOf(view.refsBySha.get(row.sha) ?? []).map((ref, i) => label(ref, `${id}-label-${i}`, view.head, row)),
   ].filter(Boolean);
-  const subject = el('span', { class: `subject${row.own ? '' : ' other'}` }, row.subject);
+  const subject = el('span', { class: `subject${row.isMerge ? ' merge' : ''}` }, row.subject);
   const labelBox = labels.length > 0 && el('span', { class: 'labels' }, ...labels);
   const mark = copies && el('span', { class: 'copies-mark quiet', 'aria-label': `and ${copies} more with the same work` }, `+${copies}`);
   const age = row.time ? ago(row.time) : '';

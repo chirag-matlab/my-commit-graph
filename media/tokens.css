@@ -11,7 +11,8 @@
   --page: var(--vscode-editor-background);
   --ink: var(--vscode-foreground);
   --quiet: var(--vscode-descriptionForeground);
-  --other: var(--quiet); /* the messages of other branches */
+  --merge: color-mix(in srgb, var(--quiet) 91%, var(--page)); /* the messages of merge commits */
+  --gutter: color-mix(in srgb, #000 22%, var(--page)); /* behind the graph */
   --line: var(--vscode-panel-border, #8884);
   --edge: var(--vscode-contrastBorder, transparent);
   --focus: var(--vscode-focusBorder);
@@ -61,7 +62,8 @@
 }
 body.vscode-light {
   --shadow: 0 4px 16px #0003;
-  --other: color-mix(in srgb, var(--quiet) 75%, var(--page)); /* light themes often give quiet text the color of normal text */
+  --gutter: color-mix(in srgb, var(--ink) 6%, var(--page));
+  --merge: color-mix(in srgb, var(--quiet) 86%, var(--page)); /* light themes often give quiet text the color of normal text */
   --waits-pull: #a35c00; --waits-push: #2f7d2b;
   --own: #5563cf; --grey-line: #8a8a8a;
 }
@@ -70,7 +72,7 @@ body.vscode-light, body.vscode-high-contrast-light {
   --lane-0: #23877a; --lane-1: #bd5f17; --lane-2: #c4503f; --lane-3: #b93f6c; --lane-4: #64841f; --lane-5: #8d52b5; --lane-6: #2a79b8; --lane-7: #977319;
 }
 body.vscode-high-contrast, body.vscode-high-contrast-light {
-  --shadow: none;
+  --shadow: none; --gutter: var(--page); --merge: var(--quiet);
   --own: var(--vscode-contrastActiveBorder, var(--focus)); --own-fill: var(--page); --own-ink: var(--ink); --grey-line: var(--quiet);
   --hover: transparent; --chosen: transparent; --chosen-active: transparent; --chosen-active-ink: var(--ink); --menu-chosen: transparent; --drop: transparent; --chosen-edge: var(--own);
   --surface-edge: var(--vscode-contrastBorder); --menu-edge: var(--vscode-contrastBorder);
