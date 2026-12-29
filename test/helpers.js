@@ -6,7 +6,7 @@ const { execFileSync } = require('node:child_process');
 
 /** A throwaway repository with fixed names and dates. */
 function makeRepo(t) {
-  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'commit-graph-')));
+  const repo = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'commit-graph-')));
   t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
   let clock = 1_700_000_000;
   const g = (...args) => {
@@ -22,6 +22,7 @@ function makeRepo(t) {
   g('config', 'user.name', 'Ann Lee');
   g('config', 'user.email', 'ann@example.com');
   g('config', 'commit.gpgsign', 'false');
+  g('config', 'core.autocrlf', 'false'); // Git for Windows turns it on
   return { repo, g, write };
 }
 

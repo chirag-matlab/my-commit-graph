@@ -61,7 +61,7 @@ async function getWorktrees(repo) {
   const out = await git.run(repo, ['worktree', 'list', '--porcelain']);
   return Promise.all(out.trim().split('\n\n').map(async (block) => {
     const field = (name) => block.match(new RegExp(`^${name} (.*)$`, 'm'))?.[1];
-    const folder = field('worktree');
+    const folder = path.resolve(field('worktree')); // Git writes C:/ where Windows has C:\
     const status = await git.run(folder, ['status', '--porcelain', '-z']).catch(() => null); // null: the folder is gone
     return {
       folder, name: path.basename(folder), sha: field('HEAD'), branch: field('branch')?.replace('refs/heads/', ''),

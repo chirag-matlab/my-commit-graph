@@ -1,0 +1,60 @@
+# Push a tag such as v1.0.2 to publish that version to both stores.
+# Both stores trust this file by its name (Trusted Publishing), so no token is stored. Renaming it breaks publishing.
+name: Publish
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: The tag must match the version in package.json
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: npm test
+      - run: npx -y @vscode/vsce@4.1.1 package --out extension.vsix
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vsix
+          path: extension.vsix
+          if-no-files-found: error
+
+  # One job for each store, so that a problem in one does not stop the other.
+  marketplace:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+      - run: npx -y @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath extension.vsix
+
+  open-vsx:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+      - run: npx -y ovsx@1.5.0 publish --trusted-publishing --skip-duplicate --packagePath extension.vsix
