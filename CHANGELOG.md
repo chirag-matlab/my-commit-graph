@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.2
+
+- The **Top** button has space around its text again.
+- On Windows, the sidebar knows which worktree is open.
+
+## 1.0.1
+
+- **No commit is cut off:** when a repository has many branches side by side, the graph now scrolls sideways. Point at a commit, and the graph moves to show its dot.
+- **More room for messages:** the graph is only as wide as the commits on screen need.
+
 ## 1.0.0
 
 - **Two calmer views:** Compact shows more commits, and Timeline groups them by day. One button in the top bar, or `v`, changes between them.
@@ -13,6 +23,7 @@
 - The branch and repository lists have a search box and a fixed height.
 - Everything that opens with a movement also closes with one, and changing the view, the commit or the file moves too. The editor's **Reduce Motion** setting turns this off.
 - My Branch Commits, Hide Merges and Choose Repositories are now in the **…** menu. Their keys are the same.
+- New icon, in the Marketplace, the sidebar, the bottom bar and the buttons that open the graph.
 - A commit's age now says when it was added to the branch, so it matches the order of the list. After a rebase, the tooltip also says when the work was written.
 
 ![Compact and Timeline views](docs/views.gif)

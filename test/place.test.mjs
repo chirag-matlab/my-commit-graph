@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPage } from './helpers.mjs';
 
-const { place } = await loadPage('place.js');
+const { place, keepInSight } = await loadPage('place.js');
 
 test('without headings, rows follow each other directly', () => {
   const rows = place(null, 10, 28, 28);
@@ -27,4 +27,11 @@ test('a point in a long list finds its commit', () => {
     assert.equal(rows.indexAt(-50), 0);
     assert.equal(rows.indexAt(rows.height + 50), count - 1);
   }
+});
+
+test('the graph scrolls sideways only when a commit is out of sight', () => {
+  assert.equal(keepInSight(100, 0, 260, 46), 0, 'in sight');
+  assert.equal(keepInSight(400, 0, 260, 46), 186, 'too far right');
+  assert.equal(keepInSight(100, 186, 260, 46), 54, 'too far left');
+  assert.equal(keepInSight(14, 186, 260, 46), 0, 'never before the start');
 });

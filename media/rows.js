@@ -5,10 +5,10 @@ import { labelsOf } from './labels.js';
 export const LOOKS = { compact: 28, timeline: 48 }; // the height of a row, as in tokens.css
 export const HEADING_HEIGHT = 28;
 const LANE_WIDTH = 16;
-const MAX_GRAPH_WIDTH = 260;
 const COLORS = 8;
 const COPIES_IN_TOOLTIP = 3;
-const laneX = (lane) => 14 + lane * LANE_WIDTH;
+export const DOT_ROOM = 14 + 2 * LANE_WIDTH; // a commit that is scrolled into sight shows two lines beside it
+export const laneX = (lane) => 14 + lane * LANE_WIDTH;
 
 /** The branch you are on has its own color. Every other line is grey, and keeps its number so that it can light up. */
 const lineOf = (color, isOwn) => (isOwn ? { class: 'own' } : { class: `lane-${color % COLORS}`, 'data-line': color });
@@ -33,11 +33,10 @@ function dot(row, isHead, middle) {
 function drawing(row, isHead, height) {
   const middle = height / 2;
   const lanes = [...row.pass, ...row.up, ...row.down].map(([lane]) => lane);
-  const width = Math.min(laneX(Math.max(row.lane, ...lanes)) + 14, MAX_GRAPH_WIDTH);
-  const visible = row.pass.filter(([lane]) => laneX(lane) <= MAX_GRAPH_WIDTH + 1);
+  const width = laneX(Math.max(row.lane, ...lanes)) + 14;
   const ownLast = (a, b) => (a[2] ?? 0) - (b[2] ?? 0); // the line of your branch is never under a grey one
   return svg('svg', { width, height, 'aria-hidden': 'true' },
-    ...visible.sort(ownLast).map(([lane, color, isOwn]) => line(lane, lane, 0, height, color, isOwn)),
+    ...[...row.pass].sort(ownLast).map(([lane, color, isOwn]) => line(lane, lane, 0, height, color, isOwn)),
     ...[...row.up].sort(ownLast).map(([lane, color, isOwn]) => line(lane, row.lane, 0, middle, color, isOwn)),
     ...[...row.down].sort(ownLast).map(([lane, color, isOwn]) => line(row.lane, lane, middle, height, color, isOwn)),
     dot(row, isHead, middle));
@@ -136,8 +135,9 @@ export function renderHeading(text, index, view) {
   return node;
 }
 
+/** The width that all lines need. The column can be narrower, and then it scrolls sideways. */
 export function graphWidth(rows) {
   let widest = 0;
   for (const row of rows) for (const [lane] of [[row.lane], ...row.down, ...row.pass]) widest = Math.max(widest, lane);
-  return Math.min(Math.max(laneX(widest) + 14, 64), MAX_GRAPH_WIDTH);
+  return Math.max(laneX(widest) + 14, 64);
 }

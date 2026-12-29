@@ -10,7 +10,7 @@
     "branch",
     "history"
   ],
-  "version": "1.0.0",
+  "version": "1.0.2",
   "publisher": "ChiragKachhela",
   "license": "MIT",
   "repository": {
@@ -40,7 +40,7 @@
       {
         "command": "myCommitGraph.open",
         "title": "Open My Commit Graph",
-        "icon": "$(git-merge)"
+        "icon": "$(my-commit-graph)"
       },
       {
         "command": "myCommitGraph.chooseRepos",
@@ -57,12 +57,12 @@
       {
         "command": "myCommitGraph.showBranch",
         "title": "Show in Graph",
-        "icon": "$(git-merge)"
+        "icon": "$(my-commit-graph)"
       },
       {
         "command": "myCommitGraph.showCommit",
         "title": "Show in Graph",
-        "icon": "$(git-merge)"
+        "icon": "$(my-commit-graph)"
       },
       {
         "command": "myCommitGraph.checkoutRef",
@@ -307,7 +307,7 @@
       {
         "command": "myCommitGraph.showRepo",
         "title": "Show in Graph",
-        "icon": "$(git-merge)"
+        "icon": "$(my-commit-graph)"
       },
       {
         "command": "myCommitGraph.changeFolderBranch",
@@ -855,6 +855,15 @@
         "mac": "cmd+alt+g"
       }
     ],
+    "icons": {
+      "my-commit-graph": {
+        "description": "My Commit Graph",
+        "default": {
+          "fontPath": "media/icon.woff",
+          "fontCharacter": "\\E001"
+        }
+      }
+    },
     "viewsContainers": {
       "activitybar": [
         {

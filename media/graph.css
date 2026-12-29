@@ -1,7 +1,6 @@
 /* Values come from tokens.css, which is loaded first. */
-:root {
-  --graph-width: 120px;
-}
+@property --graph-width { syntax: "<length>"; inherits: true; initial-value: 120px; }
+body { transition: --graph-width var(--open) ease-out; }
 .lane-0 { --lane: var(--lane-0); } .lane-1 { --lane: var(--lane-1); } .lane-2 { --lane: var(--lane-2); } .lane-3 { --lane: var(--lane-3); } .lane-4 { --lane: var(--lane-4); } .lane-5 { --lane: var(--lane-5); } .lane-6 { --lane: var(--lane-6); } .lane-7 { --lane: var(--lane-7); }
 
 * { box-sizing: border-box; }
@@ -73,7 +72,10 @@ section { flex: 1; position: relative; display: flex; flex-direction: column; mi
 .day { position: absolute; left: 0; right: 0; height: var(--row); display: flex; align-items: center; padding: 0 var(--space-3); font-weight: var(--bold); background: var(--band); }
 
 .graph { flex: none; width: var(--graph-width); height: 100%; overflow: hidden; }
-.graph svg { display: block; }
+.graph svg { display: block; transform: translateX(var(--graph-x, 0)); }
+/* auto brings back VS Code's 10px scrollbar, because macOS hides the other kind. */
+.graph-scroll { flex: none; width: var(--graph-width); overflow-x: scroll; overflow-y: hidden; scrollbar-color: auto; }
+.graph-scroll > div { height: 1px; }
 .line { flex: 1; display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 /* A long message gives way first, but labels never take more than 60% of the line. */
 .subject { flex: 0 1000 auto; min-width: 60px; overflow: hidden; text-overflow: ellipsis; }
