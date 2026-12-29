@@ -1,6 +1,6 @@
 import { el } from './dom.js';
-import { LOOKS, HEADING_HEIGHT, lineAt, renderRow, renderHeading, graphWidth } from './rows.js';
-import { place } from './place.js';
+import { LOOKS, HEADING_HEIGHT, lineAt, renderRow, renderHeading, graphWidth, laneX, DOT_ROOM } from './rows.js';
+import { place, keepInSight } from './place.js';
 import { dayHeadings } from './days.js';
 import { copiesByCommit } from './labels.js';
 import { icon } from './icons.js';
@@ -16,6 +16,7 @@ import { resizeHandle } from './resize.js';
 import { appear, show } from './motion.js';
 
 const PAGE = 1000;
+const MAX_GRAPH_WIDTH = 260;
 const OVERSCAN = 12;
 const SEARCH_DELAY_MS = 250;
 const FIRST_FILE_DELAY_MS = 60; // holding an arrow key passes many commits, and only the last one needs its changes
@@ -50,6 +51,7 @@ const busy = new Set();
 let frame;
 let midnight;
 let arrangedOn;       // the day the headings were made for
+let columnWidth = 0;   // the width of the graph column now
 let litLine = null;    // the number of the grey line under the pointer
 
 const send = (type, data = {}) => vscode.postMessage({ type, ...data });
@@ -71,11 +73,13 @@ const tools = toolbar({
   step: (step) => stepMatch(step),
 });
 const { searchBox } = tools;
-const topButton = el('button', { class: 'to-top icon moves', hidden: true, tip: buttonTip('top'), onclick: () => { if (view.rows.length) select(view.rows[0].sha); } }, icon('up'), 'Top');
+const topButton = el('button', { class: 'to-top icon moves', hidden: true, tip: buttonTip('top'), onclick: () => { if (view.rows.length) select(view.rows[0].sha); } }, icon('up'), el('span', {}, 'Top'));
 const bar = el('div', { class: 'progress moves', role: 'progressbar', 'aria-label': 'Loading', hidden: true });
 const notice = el('div', { class: 'notice moves', role: 'status', hidden: true });
 const canvas = el('div', { class: 'canvas' }, el('p', { class: 'first-load', role: 'status' }, 'Loading commits…'));
 const list = el('div', { class: 'list', role: 'listbox', tabindex: '0', 'aria-label': 'Commits' }, canvas);
+const graphScrollSize = el('div');
+const graphScroll = el('div', { class: 'graph-scroll', 'aria-hidden': 'true', tabindex: '-1', hidden: true }, graphScrollSize);
 const details = el('aside', { class: 'moves', 'aria-label': 'Commit details', hidden: true });
 const diffPane = el('div', { class: 'diff' }, ...renderNoDiff());
 const detailsHandle = resizeHandle(details, { height: saved.detailsHeight, onChange: (detailsHeight) => save({ detailsHeight }) });
@@ -86,7 +90,7 @@ document.getElementById('app').append(
   notice,
   el('main', {},
     el('section', {},
-      list, topButton),
+      list, graphScroll, topButton),
     details));
 
 /** The bar runs while anything the user asked for is still working. */
@@ -120,6 +124,7 @@ function setFilter(filter) {
   save({ filter, limit: PAGE });
   tools.update({ filter });
   list.scrollTop = 0;
+  graphScroll.scrollLeft = 0;
   load();
   runSearch();
 }
@@ -165,6 +170,7 @@ function reset() {
   show(details, false);
   closeFile();
   list.scrollTop = 0;
+  graphScroll.scrollLeft = 0;
 }
 
 function showGraph({ graph, repo, repos, repoCount, filesAs: remembered, look, select: wanted }) {
@@ -193,7 +199,7 @@ function showGraph({ graph, repo, repos, repoCount, filesAs: remembered, look, s
   if (explainNoStart && !graph.fork) say('No start point found for this branch, so its full history is shown.');
   explainNoStart = false;
 
-  document.documentElement.style.setProperty('--graph-width', `${graphWidth(graph.rows)}px`);
+  graphScroll.hidden = graphWidth(graph.rows) <= MAX_GRAPH_WIDTH;
   arrange();
   if (!view.rows.length) say('No commits yet.');
   const known = !details.hidden && !view.base && cachedDetails.get(view.selected);
@@ -202,6 +208,25 @@ function showGraph({ graph, repo, repos, repoCount, filesAs: remembered, look, s
   else refreshUncommitted();
   if (stale && !loading) load({ quiet: true });
   draw();
+}
+
+/** The column fits the rows around the screen. Every row draws its own part, so one scrollbar under the list moves them all. */
+function sizeGraph(rows) {
+  const width = graphWidth(rows);
+  columnWidth = Math.min(width, MAX_GRAPH_WIDTH);
+  document.body.style.setProperty('--graph-width', `${columnWidth}px`);
+  graphScrollSize.style.width = `${width}px`;
+  graphScroll.style.visibility = width > MAX_GRAPH_WIDTH ? '' : 'hidden'; // it keeps its place, so the list never changes height while it scrolls
+  moveGraph();
+}
+
+function moveGraph() {
+  canvas.style.setProperty('--graph-x', `${-graphScroll.scrollLeft}px`);
+}
+
+function showDot(row) {
+  const left = keepInSight(laneX(row.lane), graphScroll.scrollLeft, columnWidth, DOT_ROOM);
+  graphScroll.scrollTo({ left, behavior: document.body.classList.contains('vscode-reduce-motion') ? 'instant' : 'smooth' });
 }
 
 /** Uncommitted files can change while the list of commits stays the same. */
@@ -253,6 +278,7 @@ function draw({ onlyIfMoved = false } = {}) {
     if (onlyIfMoved && range === drawnRange) return;
     drawnRange = range;
     const shown = view.rows.slice(first, last);
+    sizeGraph(shown);
     canvas.replaceChildren(...shown.flatMap((row, i) => {
       const heading = view.headings?.[first + i];
       return heading ? [renderHeading(heading, first + i, view), renderRow(row, first + i, view)] : [renderRow(row, first + i, view)];
@@ -314,6 +340,7 @@ function select(wanted) {
   showOrAsk(view.rows[index]);
   showMatchCount();
   draw();
+  requestAnimationFrame(() => showDot(view.rows[index])); // after the draw, which sets the width of the graph
 }
 
 function scrollToRow(index) {
@@ -521,10 +548,18 @@ letCommitsBeDragged(list, {
   drop: (sha, ref) => act('pickOnto', { sha, ref }),
 });
 list.addEventListener('scroll', () => draw({ onlyIfMoved: true }));
+graphScroll.addEventListener('scroll', moveGraph);
+list.addEventListener('wheel', ({ deltaX, deltaY }) => {
+  if (Math.abs(deltaX) > Math.abs(deltaY)) graphScroll.scrollBy({ left: deltaX, behavior: 'instant' });
+}, { passive: true });
+let pointedRow = null;
 function pointAtLine(event) {
   const row = event && rowAt(event);
+  if (row && row !== pointedRow) showDot(row);
+  pointedRow = row;
   const box = row && event.target.closest('.row').getBoundingClientRect();
-  const next = row ? lineAt(row, event.clientX - box.left, event.clientY - box.top, view.look) : null;
+  const x = row && event.clientX - box.left;
+  const next = row ? lineAt(row, x < columnWidth ? x + graphScroll.scrollLeft : Infinity, event.clientY - box.top, view.look) : null;
   if (next === litLine) return;
   litLine = next;
   lightLine();

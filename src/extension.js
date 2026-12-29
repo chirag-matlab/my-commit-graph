@@ -36,7 +36,7 @@ function activate(context) {
   new FolderComparisonView(store);
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
   status.name = 'My Commit Graph';
-  status.text = '$(git-merge) Graph';
+  status.text = '$(my-commit-graph) Graph';
   status.tooltip = 'Open My Commit Graph';
   status.command = 'myCommitGraph.open';
   status.show();

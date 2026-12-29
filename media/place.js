@@ -21,3 +21,6 @@ export function place(headings, count, rowHeight, headingHeight) {
     },
   };
 }
+
+/** Where to scroll sideways so that x is in sight, with some room around it. It moves no further than needed. */
+export const keepInSight = (x, left, width, room) => Math.max(0, Math.min(Math.max(left, x + room - width), x - room));
