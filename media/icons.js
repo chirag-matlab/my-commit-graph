@@ -2,6 +2,17 @@ import { svg } from './dom.js';
 
 // Line drawings on a 16 by 16 grid.
 const PATHS = {
+  compact: 'M2 3.5h12M2 6.5h12M2 9.5h12M2 12.5h12',
+  timeline: 'M3 3.5h.01M6 3h8M6 5.5h5M3 10.5h.01M6 10h8M6 12.5h5',
+  copy: 'M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3',
+  more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
+  search: 'M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM10.3 10.3 14 14',
+  close: 'M4 4l8 8M12 4l-8 8',
+  up: 'M8 13V3.5M4 7.5l4-4 4 4',
+  down: 'M8 3v9.5M4 8.5l4 4 4-4',
+  chevron: 'M6 4l4 4-4 4',
+  tag: 'M2.5 2.5h5l6 6-5 5-6-6zM5.3 5.3h.01',
+  check: 'M3 8.5l3.5 3.5L13 4.5',
   list: 'M2 3.5h12M2 8h12M2 12.5h12',
   tree: 'M2 3h12M6 6.5h8M6 10h8M2 13.5h12',
   fetch: 'M13 8a5 5 0 0 1-9 3M3 8a5 5 0 0 1 9-3M12 2v3H9M4 14v-3h3',

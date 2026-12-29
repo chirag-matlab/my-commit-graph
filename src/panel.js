@@ -70,6 +70,7 @@ class GraphPanel {
     if (message.type === 'load') return this.load(message);
     if (message.type === 'chooseRepos') return this.store.choose();
     if (message.type === 'filesAs') return void this.store.context.globalState.update('filesAs', message.mode === 'tree' ? 'tree' : 'list');
+    if (message.type === 'look') return void this.store.context.globalState.update('look', message.mode === 'timeline' ? 'timeline' : 'compact');
     const { repo } = this.store;
     if (!repo) return;
     switch (message.type) {
@@ -107,6 +108,7 @@ class GraphPanel {
     const data = {
       graph: { ...graph, hasMore: graph.hasMore && safeLimit < MAX_ROWS }, repo, repoCount: this.store.all.length,
       filesAs: this.store.context.globalState.get('filesAs', 'list'),
+      look: this.store.context.globalState.get('look', 'compact'),
       repos: shown.map((root) => ({ root, name: path.basename(root) })),
     };
     // Most refreshes change nothing on screen, for example a second save of the same file.
@@ -192,6 +194,7 @@ function pageHtml(webview, media, page) {
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src ${webview.cspSource};">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="${uri('tokens.css')}">
 <link rel="stylesheet" href="${uri('graph.css')}">
 <title>My Commit Graph</title>
 </head>

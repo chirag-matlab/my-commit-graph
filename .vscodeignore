@@ -4,3 +4,4 @@ test/**
 media/icon.svg
 docs/**
 .gitignore
+.superpowers/**

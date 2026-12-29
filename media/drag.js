@@ -1,4 +1,5 @@
 import { el } from './dom.js';
+import { show } from './motion.js';
 
 /**
  * Drag a commit row onto a branch. While dragging, a panel lists the branches,
@@ -6,7 +7,8 @@ import { el } from './dom.js';
  */
 export function letCommitsBeDragged(list, { rowAt, branches, drop }) {
   let dragged = null;
-  let panel = null;
+  const panel = el('div', { class: 'drop-panel moves', hidden: true, inert: true });
+  document.body.append(panel);
   let over = null;
 
   const targetAt = (event) => (dragged ? event.target.closest?.('[data-drop]') : null);
@@ -19,9 +21,9 @@ export function letCommitsBeDragged(list, { rowAt, branches, drop }) {
   const finish = () => {
     if (!dragged) return;
     mark(null);
-    panel?.remove();
+    show(panel, false);
     list.querySelector('.dragging')?.classList.remove('dragging');
-    dragged = panel = null;
+    dragged = null;
   };
 
   list.addEventListener('dragstart', (event) => {
@@ -38,13 +40,14 @@ export function letCommitsBeDragged(list, { rowAt, branches, drop }) {
       label.remove();
       if (!dragged) return;
       event.target.classList.add('dragging');
-      panel = el('div', { class: 'drop-panel' },
+      panel.replaceChildren(
         el('strong', {}, 'Drop on a branch to cherry-pick'),
         el('p', { class: 'quiet' }, 'You stay on your branch. Press Esc to cancel.'),
         ...branches(row).map((branch) => el('div', { class: `drop-target${branch.hasIt ? ' has-it' : ''}`, 'data-drop': branch.hasIt ? null : branch.full },
           el('span', { class: 'drop-name' }, branch.name),
           el('span', { class: 'quiet' }, branch.hasIt ? 'already has it' : branch.current ? 'current' : ''))));
-      document.body.append(panel);
+      panel.scrollTop = 0;
+      show(panel, true);
     });
   });
   addEventListener('dragover', (event) => {

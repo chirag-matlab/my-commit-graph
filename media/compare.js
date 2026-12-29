@@ -1,6 +1,8 @@
 import { el } from './dom.js';
 import { fileRows, viewAsButton } from './details.js';
 import { openMenu } from './menu.js';
+import { menuTip } from './texts.js';
+import { startTooltips } from './tooltip.js';
 
 const MAX_OPEN_FILES = 100; // with more, the folders start closed
 const vscode = acquireVsCodeApi();
@@ -12,7 +14,7 @@ let openedPath = null;
 /** A folder row is known by its own name and the names of the folders around it. */
 function folderKey(row) {
   const outer = row.parentElement.closest('details');
-  return `${outer ? folderKey(outer) : ''}/${row.querySelector('summary').title}`;
+  return `${outer ? folderKey(outer) : ''}/${row.querySelector('summary').dataset.name}`;
 }
 const folderRows = () => [...app.querySelectorAll('.files details')];
 
@@ -28,10 +30,10 @@ function openChanges(file) {
 
 const actions = {
   openFile: (_, file) => openChanges(file),
-  fileMenu: (_, file, event) => openMenu(event.clientX, event.clientY, [
-    { label: 'Open Changes', run: () => openChanges(file) },
-    ...(file.status === 'D' ? [] : [{ label: 'Open File', run: () => send('openFile', { path: file.path }) }]),
-    { label: 'Copy Path', run: () => send('copy', { text: file.path }) },
+  fileMenu: (_, file, event) => openMenu({ x: event.clientX, y: event.clientY }, [
+    { label: 'Open Changes', tip: menuTip('openChanges', 'Open Changes'), run: () => openChanges(file) },
+    ...(file.status === 'D' ? [] : [{ label: 'Open File', tip: menuTip('openFile', 'Open File'), run: () => send('openFile', { path: file.path }) }]),
+    { label: 'Copy Path', tip: menuTip('copyPath', 'Copy Path'), run: () => send('copy', { text: file.path }) },
   ], event.currentTarget),
 };
 
@@ -49,7 +51,7 @@ function render(next) {
   comparison = next;
   const { folder, branch, files, filesAs, error } = next;
   app.replaceChildren(
-    el('div', { class: 'compared', title: `${folder}: ${branch} compared with your files` },
+    el('div', { class: 'compared', tip: { title: `${folder} ↔ ${branch}`, text: 'Your files now, compared with that branch.' } },
       el('strong', {}, folder), el('span', { class: 'quiet' }, ' ↔ '), el('strong', {}, branch)),
     el('div', { class: 'files-head' },
       el('h3', { class: 'quiet', role: 'status' }, error ?? (files.length ? `${files.length} ${files.length === 1 ? 'file differs' : 'files differ'}` : 'No differences left')),
@@ -68,4 +70,5 @@ app.addEventListener('keydown', (event) => {
   event.preventDefault();
 });
 addEventListener('message', ({ data }) => render(data));
+startTooltips();
 send('ready');

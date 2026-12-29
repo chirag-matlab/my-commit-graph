@@ -2,7 +2,7 @@
 
 See your Git history as a graph inside the editor. Everything runs on your computer with your own Git. No account is needed.
 
-![Click a commit, then a file, to see its changes](docs/details.gif)
+![Compact and Timeline views](docs/views.gif)
 
 ## Open it
 
@@ -10,16 +10,19 @@ Click **Graph** in the bottom bar, or run **Open My Commit Graph** from the Comm
 
 ## What you can do
 
+![Click a commit, then a file, to see its changes](docs/details.gif)
+
 - **See the graph:** branches, merges, tags, stashes and uncommitted changes.
-- **Read a commit:** click it to see the message and changed files at the bottom. Click a file to see its changes there. Right-click a file to open its changes, or the file itself, in an editor tab. Drag the top edge to resize. The button above the files switches between a list and folders.
+- **Choose a view:** Compact has one line for each commit. Timeline groups them by day, with two lines each. The button in the top bar, or `v`, changes the view.
+- **Find your branch at once:** only the branch you are on has color. Point at a grey line to follow it, or click one of its commits to keep it colored.
+- **Not sure what something does?** Rest the mouse on it. Every button says what it does and what stays the same, and every commit shows its message, branch, ID and size.
+- **Read a commit:** click it to see the message, the changed files and the changes of the first file at the bottom. Click another file to see its changes. Click the commit again to close the panel. Right-click a file to open its changes, or the file itself, in an editor tab. Click the commit ID to copy it. Drag the top edge to resize. The button beside the close button switches between a list and folders.
 - **Compare two commits:** click one, then Cmd+click (Ctrl+click on Windows and Linux) another.
 - **Run Git actions:** right-click a commit to check out, branch, tag, merge, rebase, cherry-pick, revert or reset.
 
 ## Sidebar
 
 Click the graph icon in the activity bar. Rest the mouse on the list to see its buttons. They choose what the list shows, and the blue one is open now. The **…** menu has fetch, pull and push. With several repositories, each one has its own row. The green one is open in the graph. Fetch, pull and push in the **…** menu work on that one, and right-clicking a repository does the same for any other. The gear beside **Repositories** chooses which ones show. Right-click a row for its actions.
-
-![Branch colors, and only the commits of your branch](docs/branches.gif)
 
 - **Commits:** the current branch, and whether it has commits to pull or push. Open a commit to see its files.
 - **Branches:** newest work first, in folders such as `fix/`. `↓9` means 9 commits to pull, `↑2` means 2 to push. Orange has commits to pull, green has work to push, and grey was deleted on the remote.
@@ -62,18 +65,21 @@ Right-click a file, a folder or an open editor and choose **Git** to compare, sh
 
 ## Top bar
 
-- **⚙ (repositories):** tick the repositories you work on. Only those show, and the graph opens with the last one you used. Tick none to show all.
-- **Branch list:** choose all branches, the current branch, or one branch or tag.
-- **My Branch Commits:** show only the commits made since the current branch was created. Click again to show all branches.
-- **Hide Merges:** hide merge commits. It appears while a single branch with a known start is shown.
+- **Branch list:** choose all branches, the current branch, or one branch or tag. Type to find it.
+- **Compact or Timeline:** change the view. The editor remembers your choice.
 - **Top:** select the newest commit. It appears at the bottom right after you scroll down.
 - **Fetch, Pull, Push:** The number beside Pull or Push is how many commits are waiting. Pull only fast-forwards. Push asks first.
+- **… menu:**
+  - **My branch commits** shows only the commits made since the current branch was created. Choose it again to show all branches.
+  - **Hide merges** hides merge commits. It appears while a single branch with a known start is shown. A dot on the menu reminds you that it is on.
+  - **Choose repositories** ticks the ones you work on. Only those show, and the graph opens with the last one you used. Tick none to show all.
+  - **Keyboard shortcuts** lists every key.
 
 ## Keyboard shortcuts
 
 Cmd+Alt+G (Ctrl+Alt+G on Windows and Linux) opens the graph. Inside the graph, press `?` to see all keys:
 
-`m` my branch commits, `h` hide merges, `t` top, `/` search, `n` and `N` next and previous match, `b` choose a branch, `r` choose repositories, `f` fetch, `l` files as list or tree, `c` copy the commit ID.
+`v` Compact or Timeline, `m` my branch commits, `h` hide merges, `t` top, `/` search, `n` and `N` next and previous match, `b` choose a branch, `r` choose repositories, `f` fetch, `l` files as list or tree, `c` copy the commit ID.
 
 Pull and Push have no shortcut on purpose.
 
@@ -89,7 +95,9 @@ Press Enter for the next match and Shift+Enter for the previous one.
 ## Good to know
 
 - The branch you are on is the first line. Other branches grow out of it.
-- A cherry-pick stores a copy of a commit. When a branch holds only copies, with the same files, it shares the line of the originals and its label has a dashed border.
+- A cherry-pick stores a copy of a commit. When a branch holds only copies, with the same files, it shares the line of the originals. The row then says `+1`, `+2` and so on. Its tooltip and the bottom panel list the ID and branch of each copy.
 - Git does not always record where a branch started. The graph then uses the nearest commit shared with a main branch, such as `stage` or `main`.
+- Ages and days say when a commit was added to the branch. A rebase or a cherry-pick keeps the day the work was written, and the tooltip says it when the two differ.
+- Movement follows the editor's **Reduce Motion** setting, which follows your computer until you change it.
 - Main branches, and new branches without commits, show their full history.
 - The extension stays off in folders you do not trust.

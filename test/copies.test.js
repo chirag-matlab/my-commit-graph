@@ -45,3 +45,47 @@ test('a copied fix on a branch without the rest of the work is not joined', asyn
   g('checkout', '-q', 'main');
   assert.ok((await show()).some(([lane, subject, names]) => lane > 0 && subject === 'B' && names === 'release'));
 });
+
+test('every hidden copy says which branch it is on', async (t) => {
+  const { repo, g } = start(t);
+  g('checkout', '-q', 'main');
+  const graph = await git.loadGraph(repo);
+  const subjectOf = (sha) => graph.rows.find((row) => row.sha === sha).subject;
+  const names = Object.entries(graph.copies).map(([sha, shown]) => [subjectOf(shown), graph.copyNames?.[sha]]).sort();
+  assert.deepEqual(names, [['A', 'three'], ['B', 'three'], ['B', 'two']]);
+});
+
+test('a copy that is only on a remote branch has the remote name', async (t) => {
+  const { repo, g } = start(t);
+  g('update-ref', 'refs/remotes/origin/four', 'two');
+  g('checkout', '-q', 'main'); g('branch', '-qD', 'two', 'three');
+  const graph = await git.loadGraph(repo);
+  assert.deepEqual(Object.keys(graph.copies).map((sha) => graph.copyNames[sha]), ['origin/four']);
+});
+
+test('main is known as a main branch, also on the remote', async (t) => {
+  const { repo, g } = start(t);
+  g('update-ref', 'refs/remotes/origin/main', 'main');
+  const { refs } = await git.loadGraph(repo);
+  assert.deepEqual(refs.filter((ref) => ref.isMain).map((ref) => ref.name), ['main', 'origin/main']);
+});
+
+test('searching for the ID of a hidden copy finds it', async (t) => {
+  const { repo, g } = start(t);
+  g('checkout', '-q', 'main');
+  const [copy] = Object.keys((await git.loadGraph(repo)).copies);
+  assert.deepEqual(await git.search(repo, { query: copy.slice(0, 8) }), [copy]);
+});
+
+test('the commit that is shown also says its own branch, not the branch of a copy', async (t) => {
+  const { repo, g, write } = makeRepo(t);
+  const commit = (name) => { write(name, name); g('add', '.'); g('commit', '-qm', name); };
+  commit('base');
+  g('checkout', '-qb', 'stage'); g('checkout', '-qb', 'feat'); commit('fix');
+  g('checkout', '-q', 'stage'); g('cherry-pick', 'feat');
+  g('checkout', '-q', 'feat'); commit('more');
+  const graph = await git.loadGraph(repo);
+  const [[copy, shown]] = Object.entries(graph.copies);
+  assert.equal(graph.copyNames[shown], 'feat');
+  assert.equal(graph.copyNames[copy], 'stage');
+});

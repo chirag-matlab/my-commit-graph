@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { loadPage } from './helpers.mjs';
 
-// media/ holds browser modules without a package of their own, so load this one from its text.
-const source = readFileSync(new URL('../media/files.js', import.meta.url), 'utf8');
-const { fileTree, countFiles } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
+const { fileTree, countFiles } = await loadPage('files.js');
 
 test('files are put in folders, and folders with one child are joined', () => {
   const tree = fileTree(['app/api/v1/a.js', 'app/api/v1/jobs/b.js', 'app/api/v1/jobs/c.js', 'README.md', 'lib/x/y/d.js'].map((path) => ({ path })));

@@ -127,3 +127,11 @@ test('one branch loads page by page, and names that are not branches or commits 
   await assert.rejects(git.search(repo, { filter: '--output=/tmp/x', query: 'x' }), /no longer exists/);
   await assert.rejects(git.getDetails(repo, '--output=x'), /Invalid commit id/);
 });
+
+test('a commit written long ago and rebased today shows when it was added', async (t) => {
+  const { repo, g, write } = makeRepo(t);
+  write('a', 'a'); g('add', '.'); g('commit', '-qm', 'old work', '--date=1600000000 +0000');
+  const [row] = (await git.loadGraph(repo)).rows;
+  assert.equal(row.time, Number(g('show', '-s', '--format=%ct')));
+  assert.equal(row.written, 1600000000);
+});

@@ -3,6 +3,8 @@ const { execFile } = require('node:child_process');
 const path = require('node:path');
 const { layout } = require('./lanes');
 const { findCopies } = require('./copies');
+const { nameCommits } = require('./names');
+const { markOwn, markAll } = require('./own');
 const { parseDiff } = require('./diff');
 
 const WIP = 'WIP';
@@ -11,7 +13,7 @@ const MAX_SEARCH_RESULTS = 5000;
 const MAIN_BRANCHES = new Set(['main', 'master', 'stage', 'staging', 'develop', 'development', 'dev', 'qa', 'production']);
 const TRUNK_ORDER = ['main', 'master', 'production', 'stage', 'staging', 'development', 'develop', 'dev'];
 const SHA = /^[0-9a-f]{40,64}$/;
-const LOG_FORMAT = '%H%x1f%T%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s';
+const LOG_FORMAT = '%H%x1f%T%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%ct%x1f%s';
 
 /**
  * On a Mac, /usr/bin/git is a launcher that looks up the real Git on every call, which takes far longer
@@ -96,27 +98,32 @@ async function getWorkingFiles(repo) {
 const nameOf = (ref) => (ref.kind === 'remote' ? ref.name.slice(ref.name.indexOf('/') + 1) : ref.name);
 
 /**
- * The commit a branch was created from, or null when there is none to show (a main branch, a tag).
+ * fork: the commit a branch was created from, or null when there is none to show (a main branch, a tag).
+ * ownStart: where the branch's own commits end. It is nearer when the branch followed a main branch, or the other way round.
+ * isEmpty: the branch has no commits of its own, because its newest commit is also on a main branch.
  * Git does not store this. The branch's own log knows it for branches made on this computer.
  * Otherwise take the nearest commit shared with a main branch.
  */
 async function findFork(repo, branch, refs) {
-  if (!branch || branch.kind === 'tag' || MAIN_BRANCHES.has(nameOf(branch))) return null;
+  const nothing = { fork: null, ownStart: null, isEmpty: false };
+  if (!branch || branch.kind === 'tag' || MAIN_BRANCHES.has(nameOf(branch))) return nothing;
   // First parents only: merging stage into the branch, or the branch into stage, does not move the start.
   const chain = async (full) => (await run(repo, ['rev-list', '--first-parent', full, '--'])).split('\n').filter(Boolean);
   const own = new Map((await chain(branch.full)).map((sha, i) => [sha, i]));
 
+  let created = null;
   if (branch.kind === 'branch') {
     const log = await run(repo, ['reflog', 'show', '--format=%H%x1f%gs', branch.full, '--']);
     const [sha, note = ''] = log.trim().split('\n').at(-1).split('\x1f');
     const copiedFromRemote = note.endsWith(`/${branch.name}`); // starts at the remote branch's tip, not at its start
-    if (note.startsWith('branch: Created from') && !copiedFromRemote && own.get(sha) > 0) return sha;
+    if (note.startsWith('branch: Created from') && !copiedFromRemote && own.get(sha) > 0) created = sha;
   }
   const mains = refs.filter((ref) => ref.kind !== 'tag' && MAIN_BRANCHES.has(nameOf(ref)));
   const shared = (await Promise.all(mains.map((ref) => chain(ref.full))))
-    .map((shas) => shas.find((sha) => own.has(sha)))
-    .filter((sha) => own.get(sha) > 0);
-  return shared.sort((x, y) => own.get(x) - own.get(y))[0] ?? null;
+    .map((shas) => shas.find((sha) => own.has(sha))).filter(Boolean);
+  const nearest = (shas) => shas.sort((x, y) => own.get(x) - own.get(y))[0] ?? null;
+  const ownStart = nearest([...shared, ...(created ? [created] : [])]);
+  return { fork: created ?? nearest(shared.filter((sha) => own.get(sha) > 0)), ownStart, isEmpty: ownStart === branch.sha };
 }
 
 /** Commits that "git pull" merged in from the same branch on the remote. They belong to the branch too. */
@@ -131,6 +138,14 @@ async function pulledTips(repo, ref, fork) {
 
 const starts = new Map();
 
+/** The start of a branch only moves when the branch or a main branch does, so remember it. */
+async function branchStart(repo, ref, refs) {
+  const mains = refs.filter((r) => r.kind !== 'tag' && MAIN_BRANCHES.has(nameOf(r)));
+  const key = JSON.stringify([repo, ref?.full, ref?.sha, mains.map((r) => r.sha)]);
+  if (!starts.has(key)) starts.set(key, await findFork(repo, ref, refs));
+  return starts.get(key);
+}
+
 /** Turn the branch filter into revision arguments. Unknown refs are rejected. */
 async function revisions(repo, filter, refs, head, stashes) {
   const headArg = head.sha ? ['HEAD'] : [];
@@ -140,24 +155,19 @@ async function revisions(repo, filter, refs, head, stashes) {
   const ref = refs.find((r) => (filter === 'current' ? r.current : r.full === filter));
   if (!ref && filter !== 'current') throw new Error('That branch no longer exists.');
   const revs = ref ? [ref.full] : headArg;
-  // The start of a branch only moves when the branch or a main branch does, so remember it.
-  const mains = refs.filter((r) => r.kind !== 'tag' && MAIN_BRANCHES.has(nameOf(r)));
-  const key = JSON.stringify([repo, ref?.full, ref?.sha, mains.map((r) => r.sha)]);
-  if (!starts.has(key)) {
-    const found = await findFork(repo, ref, refs);
-    starts.set(key, { fork: found, pulled: found ? await pulledTips(repo, ref, found) : [] });
-  }
-  const { fork, pulled } = starts.get(key);
+  const start = await branchStart(repo, ref, refs);
+  const { fork } = start;
   if (!fork) return { revs, fork };
+  start.pulled ??= await pulledTips(repo, ref, fork);
   // "fork^!" keeps the fork commit itself and leaves out everything before it.
-  return { revs: ['--first-parent', ...revs, ...pulled, `${fork}^!`], fork };
+  return { revs: ['--first-parent', ...revs, ...start.pulled, `${fork}^!`], fork };
 }
 
 function parseLog(out) {
   return splitZ(out).map((record) => {
-    const [sha, tree, parents, author, email, time, ...subject] = record.split('\x1f');
+    const [sha, tree, parents, author, email, written, time, ...subject] = record.split('\x1f');
     return {
-      sha, tree, author, email, time: Number(time),
+      sha, tree, author, email, written: Number(written), time: Number(time), // time: when it was added to the branch
       parents: parents ? parents.split(' ') : [],
       subject: subject.join('\x1f'),
     };
@@ -175,6 +185,23 @@ function findMain(commits, refs) {
   return undefined;
 }
 
+/** Work of a main branch keeps its name, also when a newer branch that holds it too is nearer. */
+function rankOf(ref) {
+  const isRemote = Number(ref.kind === 'remote');
+  const name = nameOf(ref);
+  const trunk = TRUNK_ORDER.indexOf(name);
+  if (trunk >= 0) return trunk * 2 + isRemote;
+  return (MAIN_BRANCHES.has(name) ? 100 : 200) + isRemote;
+}
+
+/** Which line gets the color: the branch you are on, or the one branch that is shown. */
+function ownLine({ filter, head, refs, first, copies, start: { ownStart, isEmpty } }) {
+  const shownOf = (sha) => copies.get(sha) ?? sha;
+  const alone = refs.find((ref) => ref.full === filter && !ref.current);
+  if (alone) return { from: shownOf(alone.sha) };
+  return { from: shownOf(first ?? head.sha), until: isEmpty ? null : shownOf(ownStart), only: isEmpty ? shownOf(head.sha) : null };
+}
+
 async function loadGraph(repo, { filter: wanted = 'all', limit = 1000, hideMerges = false } = {}) {
   const [head, refs, stashes, working] = await Promise.all([
     getHead(repo), getRefs(repo), getStashes(repo), getWorkingFiles(repo),
@@ -182,9 +209,11 @@ async function loadGraph(repo, { filter: wanted = 'all', limit = 1000, hideMerge
   // A saved filter can name a branch that is gone, or one from another repository.
   const filter = wanted === 'current' || refs.some((ref) => ref.full === wanted) ? wanted : 'all';
   const { revs, fork } = await revisions(repo, filter, refs, head, stashes);
-  const raw = revs.length
-    ? parseLog(await run(repo, ['log', '-z', '--date-order', `--format=${LOG_FORMAT}`, '-n', String(limit + 1), ...revs, '--']))
-    : [];
+  const [log, start] = await Promise.all([
+    revs.length ? run(repo, ['log', '-z', '--date-order', `--format=${LOG_FORMAT}`, '-n', String(limit + 1), ...revs, '--']) : '',
+    branchStart(repo, refs.find((ref) => ref.current), refs),
+  ]);
+  const raw = parseLog(log);
 
   // A stash also has hidden "index" and "untracked" parent commits. Leave those out.
   const stashBySha = new Map(stashes.map((s) => [s.sha, s]));
@@ -196,7 +225,8 @@ async function loadGraph(repo, { filter: wanted = 'all', limit = 1000, hideMerge
     while (commit && !isShown(commit)) commit = bySha.get(commit.parents[0]);
     return commit?.sha ?? sha;
   };
-  const commits = raw.slice(0, limit).filter(isShown).map((c) => {
+  const commits = raw.slice(0, limit).filter(isShown).map((commit) => {
+    const c = { ...commit, isMerge: commit.parents.length > 1 && !stashBySha.has(commit.sha) }; // some parents are left out below
     if (fork) {
       // Lines skip hidden merges, and leave out branches that are not on screen.
       const parents = c.sha === fork ? [] : c.parents.filter((sha, i) => i === 0 || bySha.has(sha)).map(nextShown);
@@ -207,7 +237,7 @@ async function loadGraph(repo, { filter: wanted = 'all', limit = 1000, hideMerge
   });
   if (working.length && (filter === 'all' || filter === 'current')) {
     commits.unshift({
-      sha: WIP, parents: head.sha ? [head.sha] : [], author: '', email: '', time: null,
+      sha: WIP, parents: head.sha ? [head.sha] : [], author: '', email: '', written: null, time: null,
       subject: `Uncommitted changes (${working.length} ${working.length === 1 ? 'file' : 'files'})`,
     });
   }
@@ -219,9 +249,12 @@ async function loadGraph(repo, { filter: wanted = 'all', limit = 1000, hideMerge
   const copies = fork ? new Map() : findCopies(commits, [first, main].filter(Boolean), named);
   const shown = commits.filter((commit) => !copies.has(commit.sha));
   const lines = layout(shown, fork ? undefined : first ?? main);
+  const names = nameCommits(commits, refs, rankOf);
+  const rows = shown.map(({ tree, ...commit }, i) => ({ ...commit, ...lines[i], branch: names.get(commit.sha) ?? null }));
   return {
-    head, refs, filter, fork, copies: Object.fromEntries(copies), hasMore: raw.length > limit,
-    rows: shown.map(({ tree, ...commit }, i) => ({ ...commit, ...lines[i] })),
+    head, filter, fork, copies: Object.fromEntries(copies), copyNames: Object.fromEntries([...copies].flat().map((sha) => [sha, names.get(sha)?.name ?? ''])), hasMore: raw.length > limit,
+    refs: refs.map((ref) => ({ ...ref, isMain: ref.kind !== 'tag' && MAIN_BRANCHES.has(nameOf(ref)) })),
+    rows: fork ? markAll(rows) : markOwn(rows, ownLine({ filter, head, refs, first, copies, start })),
   };
 }
 
@@ -286,12 +319,12 @@ async function getDetails(repo, sha) {
     return { sha, base, files: await getWorkingFiles(repo) };
   }
   assertSha(sha);
-  const out = await run(repo, ['show', '-s', '--format=%P%x1f%an%x1f%at%x1f%cn%x1f%ct%x1f%B', sha]);
-  const [parentText, author, time, committer, commitTime, ...body] = out.split('\x1f');
+  const out = await run(repo, ['show', '-s', '--format=%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ct%x1f%B', sha]);
+  const [parentText, author, email, time, committer, commitTime, ...body] = out.split('\x1f');
   const parents = parentText ? parentText.split(' ') : [];
   const base = parents[0] ?? (await run(repo, ['hash-object', '-t', 'tree', '/dev/null'])).trim();
   return {
-    sha, base, parents, author, committer,
+    sha, base, parents, author, email, committer,
     time: Number(time), commitTime: Number(commitTime),
     message: body.join('\x1f').trim(), files: await diffFiles(repo, base, sha),
   };
