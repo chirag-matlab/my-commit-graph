@@ -9,7 +9,7 @@ html, body, #app { height: 100%; margin: 0; padding: 0; }
 body { font: var(--text) var(--font); color: var(--ink); background: var(--page); }
 #app { display: flex; flex-direction: column; }
 .quiet { color: var(--quiet); }
-.other { color: var(--other); }
+.merge { color: var(--merge); font-size: var(--text-s); }
 :focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 
 button, input { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: var(--corner-m); background: transparent; padding: 0 var(--space-2); min-height: var(--control); }
@@ -61,20 +61,21 @@ input::placeholder { color: var(--field-hint); }
 main { flex: 1; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
 section { flex: 1; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .list { flex: 1; overflow: auto; }
-.canvas { position: relative; }
+.canvas { position: relative; min-height: 100%; }
+.canvas:has(.row)::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--graph-width); background: var(--gutter); }
 .canvas .row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: var(--space-2); height: var(--row); padding-right: var(--space-4); cursor: pointer; white-space: nowrap; }
 .canvas .row.timeline { height: var(--row-tall); }
 .canvas .row:hover { background: var(--hover); }
 .canvas .row.selected, .canvas .row.base { background: var(--chosen); box-shadow: inset 0 0 0 1px var(--chosen-edge); }
 .list:focus .row.selected { background: var(--chosen-active); color: var(--chosen-active-ink); }
-.list:focus .row.selected :is(.quiet, .other) { color: inherit; }
+.list:focus .row.selected :is(.quiet, .merge) { color: inherit; }
 .row.dimmed > :not(.graph) { opacity: .4; }
 .day { position: absolute; left: 0; right: 0; height: var(--row); display: flex; align-items: center; padding: 0 var(--space-3); font-weight: var(--bold); background: var(--band); }
 
-.graph { flex: none; width: var(--graph-width); height: 100%; overflow: hidden; }
+.graph { flex: none; margin-right: var(--space-1); width: var(--graph-width); height: 100%; overflow: hidden; }
 .graph svg { display: block; transform: translateX(var(--graph-x, 0)); }
 /* auto brings back VS Code's 10px scrollbar, because macOS hides the other kind. */
-.graph-scroll { flex: none; width: var(--graph-width); overflow-x: scroll; overflow-y: hidden; scrollbar-color: auto; }
+.graph-scroll { flex: none; width: var(--graph-width); overflow-x: scroll; overflow-y: hidden; scrollbar-color: auto; background: var(--gutter); }
 .graph-scroll > div { height: 1px; }
 .line { flex: 1; display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 /* A long message gives way first, but labels never take more than 60% of the line. */
@@ -94,13 +95,14 @@ section { flex: 1; position: relative; display: flex; flex-direction: column; mi
 .graph .lit { --color: var(--lane); }
 .graph path { fill: none; stroke: var(--color); stroke-width: 2; }
 .dot { stroke: var(--color); stroke-width: 2; fill: var(--color); }
-.dot.hollow { fill: var(--page); }
+.dot.hollow { fill: var(--gutter); }
 .dot.dashed { stroke-dasharray: 3 2; }
 .halo { fill: none; stroke: var(--color); stroke-width: 1.5; }
 
 .pill { flex: 0 1 auto; display: inline-flex; align-items: center; gap: var(--space-1); max-width: 220px; min-width: 36px; height: 20px; padding: 0 var(--space-2); border: 1px solid var(--edge); border-radius: var(--round); background: var(--pill); font-size: var(--text-s); }
 .pill .icon-drawing { width: 12px; height: 12px; }
 .pill-name { overflow: hidden; text-overflow: ellipsis; }
+.pill[class*="lane-"] { background: color-mix(in srgb, var(--lane) 24%, transparent); }
 .pill.dashed { border: 1px dashed var(--grey-line); background: none; }
 .pill.current { flex-shrink: .2; background: var(--own-fill); color: var(--own-ink); border-color: var(--own); font-weight: var(--bold); }
 .pill.lit { border-color: var(--lane); }

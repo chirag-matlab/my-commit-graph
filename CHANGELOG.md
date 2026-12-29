@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+
+- **Less flat:** the graph has its own column, a little darker than the messages.
+- **Real work first:** commits are bright, and merge commits are smaller and quieter.
+- The labels of other branches have a soft color. Their lines stay grey, so your branch still stands out.
+
 ## 1.0.2
 
 - The **Top** button has space around its text again.

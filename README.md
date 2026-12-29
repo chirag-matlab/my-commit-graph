@@ -14,7 +14,7 @@ Click **Graph** in the bottom bar, or run **Open My Commit Graph** from the Comm
 
 - **See the graph:** branches, merges, tags, stashes and uncommitted changes.
 - **Choose a view:** Compact has one line for each commit. Timeline groups them by day, with two lines each. The button in the top bar, or `v`, changes the view.
-- **Find your branch at once:** only the branch you are on has color. Point at a grey line to follow it, or click one of its commits to keep it colored.
+- **Find your branch at once:** only the line of the branch you are on has color. Labels of other branches have a soft color of their own. Point at a grey line to follow it, or click one of its commits to keep it colored.
 - **Not sure what something does?** Rest the mouse on it. Every button says what it does and what stays the same, and every commit shows its message, branch, ID and size.
 - **Read a commit:** click it to see the message, the changed files and the changes of the first file at the bottom. Click another file to see its changes. Click the commit again to close the panel. Right-click a file to open its changes, or the file itself, in an editor tab. Click the commit ID to copy it. Drag the top edge to resize. The button beside the close button switches between a list and folders.
 - **Compare two commits:** click one, then Cmd+click (Ctrl+click on Windows and Linux) another.
