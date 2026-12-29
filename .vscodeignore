@@ -3,5 +3,6 @@ test/**
 .DS_Store
 media/icon.svg
 docs/**
+.github/**
 .gitignore
 .superpowers/**
