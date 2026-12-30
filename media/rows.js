@@ -1,7 +1,6 @@
 import { el, svg, ago, fullDate, writtenOn, linesChanged, shortSha, avatar } from './dom.js';
 import { icon } from './icons.js';
 import { labelsOf } from './labels.js';
-import { buttonTip } from './texts.js';
 
 export const LOOKS = { compact: 28, timeline: 48 }; // the height of a row, as in tokens.css
 export const HEADING_HEIGHT = 28;
@@ -127,8 +126,7 @@ export function renderRow(row, index, view, isInTray) {
     class: classes.join(' '), draggable: isWip || row.stash ? null : 'true', id, role: 'option', 'data-index': index,
     'aria-selected': String(row.sha === view.selected), 'aria-setsize': view.rows.length, 'aria-posinset': index + 1,
     tip: () => commitTip(row, view),
-  }, el('div', { class: 'graph' }, drawing(row, row.sha === view.head.sha, height)), ...cells,
-    !isWip && !row.stash && el('button', { class: 'add', tabindex: '-1', tip: buttonTip(isInTray ? 'leaveTray' : 'addToTray') }, isInTray ? 'In tray' : 'Add to Tray'));
+  }, el('div', { class: 'graph' }, drawing(row, row.sha === view.head.sha, height)), ...cells);
   node.style.top = `${view.place.top(index)}px`;
   return node;
 }

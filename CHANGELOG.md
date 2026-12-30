@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0
+
+- **A short tour:** new users see five things that are easy to miss, on their own graph. Everyone can start it with **Take the tour** in the **…** menu.
+- **Choose any commits:** Cmd+click (Ctrl+click on Windows and Linux) puts a commit in the cherry-pick tray, or takes it out. This replaces the **Add to Tray** button. To compare two commits, choose both this way and click **Compare These Two**.
+
 ## 1.2.0
 
 - **Finish a cherry-pick in the graph:** when one stops on conflicts, a bar over the graph lists the files to fix. For a file that one side deleted, click it to keep or delete it. Then click **Finish Cherry-Pick**, or **Cancel** to go back.

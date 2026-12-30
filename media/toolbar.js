@@ -8,7 +8,7 @@ const GIT = { fetch: ['Fetch', 'Fetching…'], pull: ['Pull', 'Pulling…'], pus
 
 /**
  * The bar above the commits. It shows the state it is given, and tells "on" what the user asked for:
- * repo(root), filter(value), mine(), merges(), repos(), keys(), look(), hover(), git(name), search(), step(1 or -1).
+ * repo(root), filter(value), mine(), merges(), repos(), keys(), tour(), look(), hover(), git(name), search(), step(1 or -1).
  */
 export function toolbar(on) {
   let state = { look: 'compact', filter: 'all', hideMerges: false, hasFork: false, hoverScrolls: false, repoCount: 1, ahead: 0, behind: 0 };
@@ -41,6 +41,7 @@ export function toolbar(on) {
       '-',
       state.repoCount > 1 && { label: 'Choose repositories…', tip: buttonTip('repos'), run: on.repos },
       { label: 'Keyboard shortcuts', tip: buttonTip('keys'), run: on.keys },
+      { label: 'Take the tour', tip: buttonTip('tour'), run: on.tour },
     ].filter(Boolean)),
   }, icon('more'));
 
