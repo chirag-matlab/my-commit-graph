@@ -1,0 +1,32 @@
+<idea-plugin>
+  <id>com.chiragkachhela.my-commit-graph</id>
+  <name>My Commit Graph</name>
+  <vendor url="https://github.com/chirag-matlab/my-commit-graph">Chirag Kachhela</vendor>
+  <description><![CDATA[
+    <p>See your Git history as a graph, with your own branch in color.</p>
+    <ul>
+      <li>Cherry-pick one commit or many onto any branch, and see where each copy goes before anything changes.</li>
+      <li>Finish or cancel a cherry-pick that stopped on conflicts, in the graph.</li>
+      <li>Take a commit out of your branch, with a confirmation and Undo.</li>
+      <li>Search, compare commits, and show only the commits of your branch.</li>
+    </ul>
+    <p>Open it with <b>Tools | My Commit Graph</b>. Git must be installed.</p>
+  ]]></description>
+  <depends>com.intellij.modules.platform</depends>
+  <depends>com.intellij.modules.vcs</depends>
+  <!-- The browser of the IDE. It is a plugin since 2026.2, and a part of the IDE before that, so it is optional. -->
+  <depends optional="true" config-file="browser.xml">com.intellij.modules.jcef</depends>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <fileEditorProvider implementation="com.chiragkachhela.commitgraph.GraphEditorProvider"/>
+    <notificationGroup id="My Commit Graph" displayType="BALLOON"/>
+  </extensions>
+
+  <actions>
+    <action id="com.chiragkachhela.my-commit-graph.open" class="com.chiragkachhela.commitgraph.OpenGraph"
+            text="My Commit Graph" description="Show the Git history as a graph" icon="/icons/graph.svg">
+      <add-to-group group-id="ToolsMenu" anchor="first"/>
+      <add-to-group group-id="MainToolbarRight" anchor="first"/>
+    </action>
+  </actions>
+</idea-plugin>
