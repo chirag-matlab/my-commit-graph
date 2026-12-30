@@ -1,5 +1,8 @@
 /** What each button and menu item says about itself: title, key, text (what it does) and note (what stays the same, or comes first). */
 
+/** The key for choosing several things: Cmd on a Mac, Ctrl on Windows and Linux. */
+export const MANY_KEY = /mac|darwin/i.test(globalThis.navigator?.platform ?? '') ? 'Cmd' : 'Ctrl';
+
 const BUTTONS = {
   fetch: { title: 'Fetch', key: 'f', text: 'Looks for new commits on the remote.', note: 'Your files and your own branches do not change.' },
   compact: { title: 'Compact view', key: 'v', text: 'One line for each commit, so more fit on the screen.', note: 'Click to change to Timeline.' },
@@ -19,11 +22,11 @@ const BUTTONS = {
   cancelPick: { title: 'Cancel the cherry-pick', text: 'Puts the branch back to how it was.', note: 'You confirm first. Your fixes for the conflicts are lost.' },
   chooseVersion: { title: 'Choose what to keep', text: 'One side deleted this file, or it is not text, so there are no lines to fix.', note: 'You choose first. Nothing is committed yet.' },
   fixConflict: { title: 'Fix in Editor', text: 'Opens the file with its conflicts marked. Save it when they are fixed.' },
-  addToTray: { title: 'Add to Tray', key: 'p', text: 'Takes this commit along, to cherry-pick it onto a branch.', note: 'Shift+click another commit to add all in between. You confirm first.' },
-  leaveTray: { title: 'In the tray', text: 'Click to take it out again.' },
+  compareTwo: { title: 'Compare These Two', text: 'Shows what changed between the two commits.', note: 'This empties the tray. Nothing is cherry-picked.' },
   closeTray: { title: 'Close', key: 'Esc', text: 'Empties the tray. Nothing was changed.' },
   repos: { title: 'Choose repositories', key: 'r', text: 'Choose which repositories the lists show.' },
   keys: { title: 'Keyboard shortcuts', key: '?', text: 'Shows every key you can use here.' },
+  tour: { title: 'Take the tour', text: 'Shows what you can do here, in less than a minute.' },
   top: { title: 'Go to the newest commit', key: 't' },
   close: { title: 'Close', key: 'Esc' },
   copyId: { title: 'Copy the commit ID', key: 'c', text: 'Copies the full ID.' },

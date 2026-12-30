@@ -272,9 +272,7 @@ aside > header { flex: none; }
 .tip-dot { fill: var(--grey-line); }
 .dialog-buttons { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
 .follower { position: fixed; z-index: 12; top: 0; left: 0; max-width: 280px; padding: 4px 10px; border-radius: var(--corner-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; background: var(--own-fill); color: var(--own-ink); border: 1px solid var(--own); box-shadow: var(--shadow); }
-.canvas .row > .add { position: absolute; right: var(--space-4); min-height: 22px; border-color: transparent; background: var(--surface); box-shadow: 0 0 0 1px var(--surface-edge); font-size: var(--text-s); opacity: 0; }
-.canvas .row:hover > .add, .canvas .row.in-tray > .add { opacity: 1; }
-.canvas .row.in-tray > .add { background: var(--own-fill); color: var(--own-ink); }
+.canvas .row.in-tray { background: color-mix(in srgb, var(--own) 22%, transparent); box-shadow: inset 3px 0 0 var(--own); }
 .drop-here { outline: 2px solid var(--focus); background: var(--drop); }
 .canvas .row.dragging { outline: 1px dashed var(--focus); outline-offset: -1px; }
 .drag-label { position: fixed; top: -100px; max-width: 320px; padding: 4px 10px; border-radius: var(--corner-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--badge); color: var(--badge-ink); }
@@ -285,6 +283,33 @@ aside > header { flex: none; }
 .help dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0 0 14px; }
 .help dd { margin: 0; }
 kbd { display: inline-block; min-width: 22px; padding: 1px 6px; text-align: center; border: 1px solid var(--line); border-radius: var(--corner-s); font: inherit; }
+
+/* The tour for a new user. The shadow of the frame darkens everything around what it points to. */
+.tour { inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; color: inherit; }
+.tour::backdrop { background: none; }
+.tour-frame { position: absolute; border-radius: var(--corner-l); box-shadow: 0 0 0 200vmax var(--behind-tour); transition: left var(--glide) var(--ease), top var(--glide) var(--ease), width var(--glide) var(--ease), height var(--glide) var(--ease); }
+.tour-frame.is-around { outline: 2px solid var(--own); }
+.tour-card { position: absolute; width: min(400px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; padding: var(--space-4) 20px; border: 1px solid var(--surface-edge); border-radius: var(--corner-l); background: var(--surface); box-shadow: var(--shadow); line-height: 1.5; transition: left var(--glide) var(--ease), top var(--glide) var(--ease); }
+.tour-card h2 { margin: 0; font-size: 1.25em; line-height: 1.3; }
+.tour-card p { margin: var(--space-2) 0 0; }
+.tour-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-1); }
+.tour-buttons { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
+.tour-dots { display: flex; gap: 6px; margin-right: auto; }
+.tour-dots i { width: 6px; height: 6px; border-radius: var(--round); background: var(--grey-line); }
+.tour-dots .is-here { width: 18px; background: var(--own); }
+.tour-sample { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--corner-m); background: var(--page); white-space: nowrap; }
+.tour-sample.copy-picture { justify-content: center; align-items: flex-start; height: 104px; padding-block: 0; overflow: hidden; }
+.copy-picture .copy-lines { position: static; flex: none; margin-top: -32px; }
+.copy-picture .pill { flex: none; height: 24px; margin-top: 61px; }
+.copy-picture .pill.current { margin-top: 19px; }
+.tour-sample.bar { border-color: color-mix(in srgb, var(--waits-pull) 50%, var(--page)); background: color-mix(in srgb, var(--waits-pull) 14%, var(--page)); }
+.tour-sample.bar > .icon-drawing { color: var(--waits-pull); }
+.tour-sample.bar strong { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.tour-button { padding: 2px var(--space-2); border-radius: var(--corner-s); background: var(--pill); }
+.tour-sample.menu-picture { flex-direction: column; align-items: stretch; gap: 0; width: 200px; padding: var(--space-1); background: var(--menu); color: var(--menu-ink); }
+.menu-picture span { padding: var(--space-1) var(--space-2); border-radius: var(--corner-s); }
+.menu-picture .is-chosen { background: var(--menu-chosen); color: var(--menu-chosen-ink); }
+.tour-icons { display: flex; gap: var(--space-3); margin-left: auto; }
 
 .menu { position: fixed; z-index: 10; display: flex; flex-direction: column; min-width: 200px; max-width: 380px; max-height: calc(100vh - 8px); overflow: auto; padding: var(--space-1); border: 1px solid var(--menu-edge); border-radius: var(--corner-l); background: var(--menu); color: var(--menu-ink); box-shadow: var(--shadow); }
 .menu button { display: flex; align-items: center; gap: var(--space-2); border: 0; border-radius: var(--corner-s); text-align: left; white-space: nowrap; flex: none; }

@@ -5,6 +5,7 @@ import { dayHeadings } from './days.js';
 import { copiesByCommit } from './labels.js';
 import { icon } from './icons.js';
 import { toolbar } from './toolbar.js';
+import { tour as makeTour } from './tour.js';
 import { commitTray } from './tray.js';
 import { rangeBetween } from './range.js';
 import { buttonTip, menuTip } from './texts.js';
@@ -73,6 +74,7 @@ const tools = toolbar({
   merges: toggleMerges,
   repos: () => send('chooseRepos'),
   keys: () => openHelp(),
+  tour: () => tour.start(),
   look: toggleLook,
   hover: () => { hoverScrolls = !hoverScrolls; send('hoverScrolls', { isOn: hoverScrolls }); tools.update({ hoverScrolls }); },
   git: (name) => runGit(name),
@@ -212,7 +214,7 @@ function reset() {
   graphScroll.scrollLeft = 0;
 }
 
-function showGraph({ graph, pick, recent, repo, repos, repoCount, filesAs: remembered, look, hoverScrolls: scrolls, select: wanted }) {
+function showGraph({ graph, isNewUser, pick, recent, repo, repos, repoCount, filesAs: remembered, look, hoverScrolls: scrolls, select: wanted }) {
   jumpTo = wanted ?? jumpTo;
   filesAs = remembered;
   hoverScrolls = scrolls;
@@ -256,6 +258,15 @@ function showGraph({ graph, pick, recent, repo, repos, repoCount, filesAs: remem
   else refreshUncommitted();
   if (stale && !loading) load({ quiet: true });
   draw();
+  greet(isNewUser);
+}
+
+/** Say hello to a new user once there is something to point at. Not while they came for one commit, or have a conflict to solve. */
+let hasGreeted = false;
+function greet(isNewUser) {
+  if (!isNewUser || hasGreeted || !view.rows.length || view.pick || view.selected) return;
+  hasGreeted = true;
+  requestAnimationFrame(() => requestAnimationFrame(() => tour.start({ isNew: true }))); // after the draw
 }
 
 /** The column fits the rows around the screen. Every row draws its own part, so one scrollbar under the list moves them all. */
@@ -350,6 +361,7 @@ function draw({ onlyIfMoved = false } = {}) {
       send('stats', { shas: missing });
     }
     if (last >= view.rows.length) loadMore();
+    tour.place();
   });
 }
 
@@ -631,9 +643,11 @@ const tray = commitTray(list, {
   newestFirst: (rows) => [...rows].sort((a, b) => view.indexBySha.get(a.sha) - view.indexBySha.get(b.sha)),
   isIn: (row, ref) => commitsAfter(row.sha).has(shownSha(ref.sha)),
   tipOf: (ref) => view.rows[view.indexBySha.get(shownSha(ref.sha))]?.subject,
+  compare: compareTwo,
   hasRemote: () => view.hasRemote,
   changed: () => draw(),
 });
+const tour = makeTour(list, { ended: () => send('tourSeen'), openSidebar: () => send('openSidebar') });
 list.addEventListener('scroll', () => { isScrolling = true; draw({ onlyIfMoved: true }); });
 list.addEventListener('scrollend', () => { isScrolling = false; draw(); });
 graphScroll.addEventListener('scroll', moveGraph);
@@ -661,16 +675,7 @@ list.addEventListener('click', (event) => {
   const row = rowAt(event);
   if (!row) return;
   if (event.shiftKey) return addRange(row);
-  if (event.target.closest('.add')) return tray.toggle(row);
-  const canCompare = view.selected && view.selected !== 'WIP' && row.sha !== 'WIP' && row.sha !== view.selected;
-  if ((event.metaKey || event.ctrlKey) && canCompare) {
-    // Compare from the older commit (lower in the list) to the newer one.
-    const [newer, older] = [view.selected, row.sha].sort((a, b) => view.indexBySha.get(a) - view.indexBySha.get(b));
-    Object.assign(view, { selected: newer, base: older });
-    clearTimeout(pendingTimer);
-    askDetails('compare', { base: older, sha: newer });
-    return draw();
-  }
+  if (event.metaKey || event.ctrlKey) return addOne(row);
   // The second click of a double click must not close what the first one opened.
   if (row.sha === view.selected && !view.base && !details.hidden) return event.detail > 1 ? undefined : closeDetails();
   select(row.sha);
@@ -696,6 +701,23 @@ addEventListener('keydown', (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key === 'f') { event.preventDefault(); searchBox.select(); }
   else if (event.key === 'Escape' && !details.hidden && !event.target.closest('dialog')) closeDetails();
 });
+
+/** Compare from the older commit (lower in the list) to the newer one. */
+function compareTwo(...rows) {
+  const [newer, older] = rows.map((row) => row.sha).sort((a, b) => view.indexBySha.get(a) - view.indexBySha.get(b));
+  Object.assign(view, { selected: newer, base: older });
+  clearTimeout(pendingTimer);
+  askDetails('compare', { base: older, sha: newer });
+  draw();
+}
+
+/** Put a commit in the tray, or take it out. As in any list, the first time takes the chosen commit along. */
+function addOne(row) {
+  if (row.sha === 'WIP' || row.stash) return;
+  const chosen = view.rows[view.indexBySha.get(view.selected)];
+  const isAlong = !tray.last() && chosen && !view.base && chosen.sha !== row.sha && chosen.sha !== 'WIP' && !chosen.stash;
+  if (isAlong) tray.add(chosen, row); else tray.toggle(row);
+}
 
 /** From the commit added last, or else the chosen one, up to this one. */
 function addRange(row) {

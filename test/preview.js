@@ -62,9 +62,10 @@ async function answerGraph(message) {
   switch (message.type) {
     case 'load': {
       const graph = await git.loadGraph(repo, message);
-      return [{ type: 'graph', request: message.request, repo, repoCount: 2, ...remembered, graph, pick: await unfinishedPick(repo), recent: await recentPicks(repo), repos: [{ root: repo, name: path.basename(repo) }, { root: '/tmp/other', name: 'other-project' }] }];
+      return [{ type: 'graph', request: message.request, repo, repoCount: 2, ...remembered, graph, pick: await unfinishedPick(repo), recent: await recentPicks(repo), isNewUser: Boolean(process.env.NEW_USER) && !remembered.tourSeen, repos: [{ root: repo, name: path.basename(repo) }, { root: '/tmp/other', name: 'other-project' }] }];
     }
     case 'filesAs': case 'look': remembered[message.type] = message.mode; return [];
+    case 'tourSeen': remembered.tourSeen = true; return [];
     case 'hoverScrolls': remembered.hoverScrolls = message.isOn; return [];
     case 'details': return [{ type: 'details', details: await git.getDetails(repo, message.sha) }];
     case 'compare': return [{ type: 'details', details: await git.compare(repo, message.base, message.sha) }];

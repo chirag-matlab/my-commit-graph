@@ -21,6 +21,7 @@ async function announceUpdate({ globalState, extension, extensionUri }) {
   // Versions before 0.15.0 did not store their number, but they did store the repositories.
   const before = globalState.get('version') ?? (globalState.get('repos') && '0.14.0');
   if (before === version) return;
+  if (!before) await globalState.update('tour', 'waiting'); // someone new: the graph offers a tour the first time
   await globalState.update('version', version);
   if (!isFeatureUpdate(before, version)) return;
   const file = vscode.Uri.joinPath(extensionUri, 'CHANGELOG.md');

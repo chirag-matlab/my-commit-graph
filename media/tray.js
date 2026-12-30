@@ -2,7 +2,7 @@ import { el, svg } from './dom.js';
 import { findOptions } from './find.js';
 import { icon } from './icons.js';
 import { show } from './motion.js';
-import { buttonTip } from './texts.js';
+import { buttonTip, MANY_KEY } from './texts.js';
 
 const MAX_SHOWN = 300; // as in picker.js
 const commits = (count) => `${count} ${count === 1 ? 'commit' : 'commits'}`;
@@ -11,7 +11,7 @@ const ROW = 42; // --row-airy in tokens.css
 const [FROM_X, TO_X, LINES_WIDTH] = [22, 138, 160];
 
 /** Two branches side by side, with an arrow from each commit to its copy on top of the other branch. */
-function copyLines(count) {
+export function copyLines(count) {
   const y = (row) => (row - 0.5) * ROW;
   const height = (count + 2) * ROW;
   return svg('svg', { class: 'copy-lines', width: LINES_WIDTH, height, 'aria-hidden': 'true' },
@@ -29,10 +29,10 @@ function copyLines(count) {
 /**
  * The tray for cherry-picks. A commit gets in by dragging its row, or with add(row). It then follows the pointer,
  * and goes onto the branch that is clicked, in the tray or in the graph, or found by typing. A drag can also end on a branch.
- * branches(rows): the branches to offer, best first. pick(shas, full): do it. hasRemote(): is there a remote to push to?
+ * branches(rows): the branches to offer, best first. compare(rows): show the difference of two. pick(shas, full): do it. hasRemote(): is there a remote to push to?
  * changed(): the commits in the tray are other ones now. newestFirst(rows), isIn(row, branch) and tipOf(branch), the message of its newest commit, are for the question.
  */
-export function commitTray(list, { rowAt, branches, pick, hasRemote, changed, newestFirst, isIn, tipOf }) {
+export function commitTray(list, { rowAt, branches, pick, compare, hasRemote, changed, newestFirst, isIn, tipOf }) {
   let kept = [];
   let dragged = null;
   let chosen = null;  // the branch that waits for a yes
@@ -96,8 +96,10 @@ export function commitTray(list, { rowAt, branches, pick, hasRemote, changed, ne
   }
 
   function renderSearch() {
-    panel.replaceChildren(title(`${commits(kept.length)} to cherry-pick`), chips(), search, branchList(search.value),
-      el('p', { class: 'quiet' }, 'Type and press Enter, or click a branch here or in the graph. Drag more commits here to add them.'));
+    panel.replaceChildren(...[title(`${commits(kept.length)} to cherry-pick`), chips(),
+      kept.length === 2 && el('button', { tip: buttonTip('compareTwo'), onclick: () => { const rows = kept; clear(); compare(...rows); } }, 'Compare These Two'),
+      search, branchList(search.value),
+      el('p', { class: 'quiet' }, `Type and press Enter, or click a branch here or in the graph. ${MANY_KEY}+click more commits to add them.`)].filter(Boolean));
     activate(choices()[0]);
   }
 
@@ -234,6 +236,7 @@ export function commitTray(list, { rowAt, branches, pick, hasRemote, changed, ne
   document.documentElement.addEventListener('mouseleave', () => { follower.hidden = true; });
   // Before the click reaches the row under a label, which would open the commit.
   addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey) return; // that adds a commit
     const full = isCarrying() && targetAt(event)?.dataset.drop;
     if (!full) return;
     event.preventDefault();

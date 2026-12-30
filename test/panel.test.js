@@ -8,7 +8,8 @@ const Module = require('node:module');
 const { makeRepo } = require('./helpers');
 
 const load = Module._load;
-Module._load = (name, ...rest) => (name === 'vscode' ? {} : load(name, ...rest));
+const ran = [];
+Module._load = (name, ...rest) => (name === 'vscode' ? { commands: { executeCommand: async (command) => { ran.push(command); } } } : load(name, ...rest));
 const { GraphPanel } = require('../src/panel');
 
 test('a new page starts with the last graph, and gets the real one only when it is different', async (t) => {
@@ -30,4 +31,25 @@ test('a new page starts with the last graph, and gets the real one only when it 
   g('commit', '-q', '--allow-empty', '-m', 'two');
   assert.deepEqual(await open(), [['graph', ['one']], ['graph', ['two', 'one']]]);
   await isKept('two');
+});
+
+test('the tour is offered to a new user until it is finished or skipped', async (t) => {
+  const { repo, g } = makeRepo(t);
+  g('commit', '-q', '--allow-empty', '-m', 'one');
+  const memory = new Map([['tour', 'waiting']]);
+  const context = { extension: { packageJSON: { version: '1' } }, globalState: { get: (key, other) => memory.get(key) ?? other, update: (key, value) => { memory.set(key, value); } } };
+  const isOffered = async () => {
+    let offered;
+    const page = { store: { context, all: [repo], open: async () => ({ repo, shown: [repo] }) }, sendColors() {}, post: (type, data) => { offered = data.isNewUser; } };
+    await GraphPanel.prototype.load.call(page, { filter: 'all', limit: 1000, fresh: true, request: 1 });
+    return offered;
+  };
+  assert.equal(await isOffered(), true);
+  assert.equal(await isOffered(), true, 'closing the tab is not an answer');
+  await GraphPanel.prototype.handle.call({ store: { context } }, { type: 'tourSeen' });
+  assert.equal(await isOffered(), false);
+  memory.clear(); // someone who updates
+  assert.equal(await isOffered(), false);
+  await GraphPanel.prototype.handle.call({ store: { context } }, { type: 'openSidebar' });
+  assert.deepEqual(ran, ['myCommitGraph.section.branches', 'myCommitGraph.sidebar.focus']);
 });

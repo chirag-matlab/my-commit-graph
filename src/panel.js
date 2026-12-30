@@ -85,6 +85,11 @@ class GraphPanel {
     if (message.type === 'filesAs') return void this.store.context.globalState.update('filesAs', message.mode === 'tree' ? 'tree' : 'list');
     if (message.type === 'look') return void this.store.context.globalState.update('look', message.mode === 'timeline' ? 'timeline' : 'compact');
     if (message.type === 'hoverScrolls') return void this.store.context.globalState.update('hoverScrolls', message.isOn === true);
+    if (message.type === 'tourSeen') return void this.store.context.globalState.update('tour', 'seen');
+    if (message.type === 'openSidebar') {
+      await vscode.commands.executeCommand('myCommitGraph.section.branches');
+      return void await vscode.commands.executeCommand('myCommitGraph.sidebar.focus');
+    }
     const { repo } = this.store;
     if (!repo) return;
     switch (message.type) {
@@ -123,7 +128,7 @@ class GraphPanel {
     const loading = Promise.all([git.loadGraph(repo, { filter, limit: safeLimit, hideMerges }), unfinishedPick(repo), recentPicks(repo)]);
     loading.catch(() => {}); // it is awaited below
     const dataOf = (graph, pick, recent) => ({
-      graph, pick, recent, repo, repoCount: this.store.all.length,
+      graph, pick, recent, isNewUser: context.globalState.get('tour') === 'waiting', repo, repoCount: this.store.all.length,
       filesAs: context.globalState.get('filesAs', 'list'),
       look: context.globalState.get('look', 'compact'),
       hoverScrolls: context.globalState.get('hoverScrolls', false),

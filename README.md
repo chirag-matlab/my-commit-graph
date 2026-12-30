@@ -17,7 +17,7 @@ Click **Graph** in the bottom bar, or run **Open My Commit Graph** from the Comm
 - **Find your branch at once:** only the line of the branch you are on has color. Labels of other branches have a soft color of their own. Point at a grey line to follow it, or click one of its commits to keep it colored.
 - **Not sure what something does?** Rest the mouse on it. Every button says what it does and what stays the same, and every commit shows its message, branch, ID and size.
 - **Read a commit:** click it to see the message, the changed files and the changes of the first file at the bottom. Click another file to see its changes. Click the commit again to close the panel. Right-click a file to open its changes, or the file itself, in an editor tab. Click the commit ID to copy it. Drag the top edge to resize. The button beside the close button switches between a list and folders.
-- **Compare two commits:** click one, then Cmd+click (Ctrl+click on Windows and Linux) another.
+- **Compare two commits:** click one, then Cmd+click (Ctrl+click on Windows and Linux) another, and choose **Compare These Two**.
 - **Run Git actions:** right-click a commit to check out, branch, tag, merge, rebase, cherry-pick, revert, delete or reset.
 
 ## Sidebar
@@ -37,7 +37,7 @@ Click the graph icon in the activity bar. Rest the mouse on the list to see its 
 ![Drag a commit onto a branch](docs/cherry-pick.gif)
 
 - **In the graph:** drag a commit. A list of your branches appears, with the ones that are only on the remote. Drop the commit on one, then confirm.
-- **To find a branch by name, or to take several commits:** drop them in the tray, or point at a commit and click **Add to Tray** (`p` for the chosen one). **Shift+click** another commit to add all in between. They follow your pointer. Type a part of the name and press Enter, or click a branch in the tray or in the graph. Then confirm.
+- **To find a branch by name, or to take several commits:** Cmd+click them (Ctrl+click on Windows and Linux), or drop them in the tray. `p` adds the chosen one. **Shift+click** another commit to add all in between. They follow your pointer. Type a part of the name and press Enter, or click a branch in the tray or in the graph. Then confirm.
 - **When there are conflicts:** a bar over the graph lists the files. Click one to open and fix it, or to choose whether to keep a file that one side deleted. Save them, then click **Finish Cherry-Pick**.
 - **In the sidebar:** drag a commit onto a branch in **Branches**, then confirm.
 
