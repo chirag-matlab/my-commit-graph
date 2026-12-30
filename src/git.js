@@ -62,14 +62,23 @@ async function getHead(repo) {
 }
 
 async function getRefs(repo) {
-  const format = '%(refname)%1f%(objectname)%1f%(*objectname)%1f%(upstream:track,nobracket)%1f%(symref)%1f%(HEAD)';
+  const format = '%(refname)%1f%(objectname)%1f%(*objectname)%1f%(upstream:track,nobracket)%1f%(symref)%1f%(HEAD)%1f%(upstream)';
   const out = await run(repo, ['for-each-ref', `--format=${format}`, 'refs/heads', 'refs/remotes', 'refs/tags']);
   const kinds = { heads: 'branch', remotes: 'remote', tags: 'tag' };
   return out.split('\n').filter(Boolean).map((line) => {
-    const [full, object, peeled, track, symref, mark] = line.split('\x1f');
+    const [full, object, peeled, track, symref, mark, upstream] = line.split('\x1f');
     const [, group, ...rest] = full.split('/');
-    return { full, name: rest.join('/'), kind: kinds[group], sha: peeled || object, track, symref, current: mark === '*' };
+    return { full, name: rest.join('/'), kind: kinds[group], sha: peeled || object, track, symref, current: mark === '*', upstream };
   }).filter((ref) => !ref.symref);
+}
+
+const hasRemote = async (repo) => Boolean((await run(repo, ['remote'])).trim());
+
+/** How many commits of the current branch are on no remote. Only for a branch without a remote copy, because "track" counts the others. */
+async function countUnpublished(repo, refs) {
+  const ref = refs.find((r) => r.current);
+  if (!ref || (ref.upstream && ref.track !== 'gone') || !(await hasRemote(repo))) return 0;
+  return Number(await run(repo, ['rev-list', '--count', ref.full, '--not', '--remotes', '--']));
 }
 
 async function getStashes(repo) {
@@ -80,6 +89,9 @@ async function getStashes(repo) {
   });
 }
 
+/** Files with conflicts, by the two letters of git status: what happened to them compared with the last commit. */
+const CONFLICTS = { DD: 'D', AU: 'M', UD: 'M', UA: 'A', DU: 'A', AA: 'M', UU: 'M' };
+
 async function getWorkingFiles(repo) {
   const parts = splitZ(await run(repo, ['status', '--porcelain=v1', '-z', '-uall']));
   const files = [];
@@ -88,8 +100,8 @@ async function getWorkingFiles(repo) {
     const path = parts[i].slice(3);
     const renamed = /[RC]/.test(code);
     const oldPath = renamed ? parts[++i] : path;
-    const status = code === '??' ? 'A' : renamed ? 'R' : code.trim()[0];
-    files.push({ path, oldPath, status, added: null, deleted: null });
+    const status = CONFLICTS[code] ?? (code === '??' ? 'A' : renamed ? 'R' : code.trim()[0]);
+    files.push({ path, oldPath, status, added: null, deleted: null, ...(CONFLICTS[code] && { isConflict: true }) });
   }
   return files;
 }
@@ -203,15 +215,17 @@ function ownLine({ filter, head, refs, first, copies, start: { ownStart, isEmpty
 }
 
 async function loadGraph(repo, { filter: wanted = 'all', limit = 1000, hideMerges = false } = {}) {
-  const [head, refs, stashes, working] = await Promise.all([
-    getHead(repo), getRefs(repo), getStashes(repo), getWorkingFiles(repo),
-  ]);
+  const status = getWorkingFiles(repo); // the slowest one, and the history does not need it
+  status.catch(() => {}); // it is awaited below, which another error can prevent
+  const [head, refs, stashes] = await Promise.all([getHead(repo), getRefs(repo), getStashes(repo)]);
   // A saved filter can name a branch that is gone, or one from another repository.
   const filter = wanted === 'current' || refs.some((ref) => ref.full === wanted) ? wanted : 'all';
   const { revs, fork } = await revisions(repo, filter, refs, head, stashes);
-  const [log, start] = await Promise.all([
+  const [log, start, working, unpublished] = await Promise.all([
     revs.length ? run(repo, ['log', '-z', '--date-order', `--format=${LOG_FORMAT}`, '-n', String(limit + 1), ...revs, '--']) : '',
     branchStart(repo, refs.find((ref) => ref.current), refs),
+    status,
+    countUnpublished(repo, refs),
   ]);
   const raw = parseLog(log);
 
@@ -238,6 +252,7 @@ async function loadGraph(repo, { filter: wanted = 'all', limit = 1000, hideMerge
   if (working.length && (filter === 'all' || filter === 'current')) {
     commits.unshift({
       sha: WIP, parents: head.sha ? [head.sha] : [], author: '', email: '', written: null, time: null,
+      conflicts: working.filter((file) => file.isConflict).length,
       subject: `Uncommitted changes (${working.length} ${working.length === 1 ? 'file' : 'files'})`,
     });
   }
@@ -252,7 +267,7 @@ async function loadGraph(repo, { filter: wanted = 'all', limit = 1000, hideMerge
   const names = nameCommits(commits, refs, rankOf);
   const rows = shown.map(({ tree, ...commit }, i) => ({ ...commit, ...lines[i], branch: names.get(commit.sha) ?? null }));
   return {
-    head, filter, fork, copies: Object.fromEntries(copies), copyNames: Object.fromEntries([...copies].flat().map((sha) => [sha, names.get(sha)?.name ?? ''])), hasMore: raw.length > limit,
+    head: { ...head, unpublished }, filter, fork, copies: Object.fromEntries(copies), copyNames: Object.fromEntries([...copies].flat().map((sha) => [sha, names.get(sha)?.name ?? ''])), hasMore: raw.length > limit,
     refs: refs.map((ref) => ({ ...ref, isMain: ref.kind !== 'tag' && MAIN_BRANCHES.has(nameOf(ref)) })),
     rows: fork ? markAll(rows) : markOwn(rows, ownLine({ filter, head, refs, first, copies, start })),
   };
@@ -394,5 +409,5 @@ function fileAt(repo, sha, path) {
 }
 
 module.exports = {
-  MAIN_BRANCHES, WIP, run, short, assertSha, getHead, getRefs, getStashes, loadGraph, search, getDetails, compare, compareWithDisk, isSameOnDisk, getStats, fileDiff, fileAt,
+  MAIN_BRANCHES, WIP, run, hasRemote, short, assertSha, getHead, getRefs, getStashes, loadGraph, search, getDetails, compare, compareWithDisk, isSameOnDisk, getStats, fileDiff, fileAt,
 };

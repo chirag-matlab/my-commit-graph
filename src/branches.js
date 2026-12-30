@@ -5,13 +5,13 @@ const FORMAT = '%(refname)%1f%(objectname)%1f%(upstream)%1f%(upstream:track,nobr
 
 /** All local and remote branches. */
 async function getBranches(repo) {
-  const out = await git.run(repo, ['for-each-ref', `--format=${FORMAT}`, 'refs/heads', 'refs/remotes']);
+  const [out, hasRemote] = await Promise.all([git.run(repo, ['for-each-ref', `--format=${FORMAT}`, 'refs/heads', 'refs/remotes']), git.hasRemote(repo)]);
   const refs = out.split('\n').filter(Boolean).map((line) => {
     const [full, sha, upstream, track, time, age, symref, mark] = line.split('\x1f');
     const isLocal = full.startsWith('refs/heads/');
     const count = (word) => Number(track.match(new RegExp(`${word} (\\d+)`))?.[1] ?? 0);
     return {
-      full, sha, isLocal, symref, age, time: Number(time), current: mark === '*',
+      full, sha, isLocal, symref, age, noRemote: !hasRemote, time: Number(time), current: mark === '*',
       name: full.split('/').slice(2).join('/'),
       upstream: upstream.replace('refs/remotes/', ''), gone: track === 'gone', ahead: count('ahead'), behind: count('behind'),
     };
@@ -49,13 +49,13 @@ function waitsFor(branch) {
   if (!branch.isLocal) return null;
   if (branch.gone) return 'gone';
   if (branch.behind) return 'pull';
-  return branch.ahead || !branch.upstream ? 'push' : null;
+  return branch.ahead || (!branch.upstream && !branch.noRemote) ? 'push' : null;
 }
 
 /** The short text beside a branch. */
 function describe(branch) {
   const sync = [branch.behind && `↓${branch.behind}`, branch.ahead && `↑${branch.ahead}`].filter(Boolean).join(' ');
-  const state = !branch.isLocal ? '' : branch.gone ? 'deleted on remote' : !branch.upstream ? 'not pushed' : sync;
+  const state = !branch.isLocal ? '' : branch.gone ? 'deleted on remote' : !branch.upstream ? (branch.noRemote ? '' : 'not pushed') : sync;
   return [state, branch.age].filter(Boolean).join(' · ');
 }
 

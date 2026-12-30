@@ -5,6 +5,7 @@ const git = require('./git');
 const { inOneLine } = require('./errors');
 const lists = require('./lists');
 const { getBase } = require('./compare');
+const { unfinishedPick } = require('./unfinished');
 const { getBranches, groupBranches, waitsFor, describe } = require('./branches');
 
 const PAGE = 20;
@@ -76,6 +77,13 @@ function compareNode(view, repo, base, head, id) {
   }];
 }
 
+/** What a branch can do with the remote. The menus in package.json look for these words after the kind of branch. */
+function remoteActions(branch) {
+  if (!branch.isLocal) return '.fetch';
+  if (branch.upstream && !branch.gone) return `.fetch.pull${branch.ahead ? '.push' : ''}`;
+  return branch.noRemote ? '' : '.push';
+}
+
 function branchNode(view, repo, { branch, label }, id) {
   const state = waitsFor(branch);
   const tooltip = [branch.name, `Last commit: ${branch.age}`,
@@ -84,8 +92,8 @@ function branchNode(view, repo, { branch, label }, id) {
   return {
     id: `${id}/${branch.full}`, label, description: describe(branch), tooltip: tooltip.filter(Boolean).join('\n'),
     icon: icon(branch.current ? 'check' : 'git-branch', STATE_COLORS[state]), state, text: branch.name, target: { ref: branch.full, sha: branch.sha },
-    context: branch.current ? 'currentBranch' : branch.isLocal ? 'localBranch' : 'remoteBranch',
-    command: ['showBranch', { repo, filter: branch.current ? 'current' : branch.full }],
+    context: (branch.current ? 'currentBranch' : branch.isLocal ? 'localBranch' : 'remoteBranch') + remoteActions(branch),
+    graph: { repo, filter: branch.current ? 'current' : branch.full }, // a click opens the row, and the button on it opens the graph
     children: async () => {
       const base = await getBase(view.store, repo, await getBranches(repo));
       return [...compareNode(view, repo, base, branch, `${id}/${branch.full}`), ...(await view.commits(repo, [branch.full], `${id}/${branch.full}`)())];
@@ -96,6 +104,24 @@ function branchNode(view, repo, { branch, label }, id) {
 const branchNodes = (view, repo, nodes, id) => nodes.map((node) => (node.branch
   ? branchNode(view, repo, node, id)
   : { id: `${id}/folder:${node.label}`, label: node.label, description: String(node.children.length), icon: icon('folder'), children: branchNodes(view, repo, node.children, id) }));
+
+/** A cherry-pick that waits: its files to fix, with buttons to finish or cancel it. */
+async function pickNodes(view, repo) {
+  const pick = await unfinishedPick(repo);
+  if (pick) view.picks.add(repo); else view.picks.delete(repo);
+  if (!pick) return [];
+  const { sha, left, isEmpty, subject } = pick;
+  const [state, text] = left.length ? ['pickConflict', plural(left.length, 'conflict')] : isEmpty ? ['pickEmpty', 'nothing to add'] : ['pickReady', 'ready to finish'];
+  return [{
+    id: `pick:${sha}`, label: `Cherry-pick: ${text}`, description: subject, tooltip: `${subject}\nRight-click to finish or cancel it.`, target: { sha }, context: state, isOpen: true,
+    ...(left.length ? { icon: icon('warning', 'charts.orange'), state: 'pull' } : { icon: icon('check', 'charts.green'), state: 'push' }),
+    children: left.length ? left.map((file) => ({
+      id: `pick:${sha}/${file.path}`, label: path.basename(file.path), file: file.path, tooltip: file.path, state: 'deletedFile',
+      description: file.state === 'choose' ? 'choose what to keep' : 'click to fix',
+      command: [file.state === 'choose' ? 'chooseVersion' : 'openConflict', { repo, context: 'pickFile', target: { sha, path: file.path } }],
+    })) : undefined,
+  }];
+}
 
 /** What the sidebar shows for each section. */
 const SECTIONS = {
@@ -112,7 +138,7 @@ const SECTIONS = {
     const current = local.find((branch) => branch.current);
     view.notes.commits = current?.name ?? 'no branch';
     const waiting = current && [current.behind && `${current.behind} to pull`, current.ahead && `${current.ahead} to push`].filter(Boolean).join(', ');
-    const text = !current ? 'Not on a branch' : current.gone ? `${current.upstream} was deleted` : !current.upstream ? 'Not pushed yet' : waiting || 'Up to date';
+    const text = !current ? 'Not on a branch' : current.gone ? `${current.upstream} was deleted` : !current.upstream ? (current.noRemote ? 'Only on this computer' : 'Not pushed yet') : waiting || 'Up to date';
     const state = current && waitsFor(current);
     const status = {
       id: 'status', label: text, description: current?.upstream, state,
@@ -120,12 +146,12 @@ const SECTIONS = {
     };
     const { sha } = await git.getHead(repo);
     const compare = current ? compareNode(view, repo, await getBase(view.store, repo, branches), current, 'head') : [];
-    return [status, ...compare, ...(sha ? await view.commits(repo, ['HEAD'], 'head')() : [])];
+    return [...(await pickNodes(view, repo)), status, ...compare, ...(sha ? await view.commits(repo, ['HEAD'], 'head')() : [])];
   },
   async branches(view, repo) {
     const { local } = await getBranches(repo);
     view.notes.branches = String(local.length);
-    return branchNodes(view, repo, groupBranches(local), 'local');
+    return [...(await pickNodes(view, repo)), ...branchNodes(view, repo, groupBranches(local), 'local')];
   },
   async remotes(view, repo) {
     const [remotes, { remote }] = await Promise.all([lists.getRemotes(repo), getBranches(repo)]);
@@ -181,6 +207,7 @@ class Sidebar {
   constructor(store) {
     this.store = store;
     this.notes = {};
+    this.picks = new Set(); // the repositories where a cherry-pick waits
     this.limits = new Map();
     this.dragMimeTypes = [COMMIT_TYPE];
     this.dropMimeTypes = [COMMIT_TYPE];
@@ -207,7 +234,7 @@ class Sidebar {
   async handleDrop(node, data) {
     const commit = data.get(COMMIT_TYPE)?.value;
     if (!commit) return;
-    if (!node?.context?.endsWith('Branch')) {
+    if (!/Branch(\.|$)/.test(node?.context)) {
       vscode.window.showInformationMessage('Drop the commit on a branch to cherry-pick it.');
       return;
     }

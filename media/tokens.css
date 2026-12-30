@@ -1,12 +1,12 @@
 /* Every shared value of our pages. Other stylesheets have no colors, sizes of text, corners, shadows or times of their own. */
 :root {
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
-  --row: 28px; --row-tall: 48px; --row-tree: 22px; --control: 28px; --panel-head: 38px; --drop-row: 36px;
+  --row: 28px; --row-tall: 48px; --row-tree: 22px; --row-airy: 42px; --control: 28px; --panel-head: 38px; --drop-row: 36px;
   --corner-s: 4px; --corner-m: 6px; --corner-l: 8px; --round: 999px;
   --text: var(--vscode-font-size, 13px); --text-s: .92em; --text-l: 1.1em; --text-avatar: 9px; --text-avatar-l: 11px;
   --bold: 600;
   --font: var(--vscode-font-family, sans-serif); --mono: var(--vscode-editor-font-family, monospace); --code: var(--vscode-editor-font-size, 12px);
-  --open: 150ms; --close: 100ms; --busy: .8s; --slide: 1.2s; --slide-wait: .12s;
+  --open: 180ms; --close: 120ms; --ease: cubic-bezier(.2, 0, 0, 1); --busy: .8s; --slide: 1.2s; --slide-wait: .12s;
 
   --page: var(--vscode-editor-background);
   --ink: var(--vscode-foreground);

@@ -15,6 +15,8 @@ const load = Module._load;
 Module._load = (name, ...rest) => (name === 'vscode' ? { Uri: { joinPath: (...parts) => parts.join('/') } } : load(name, ...rest));
 const git = require('../src/git');
 const { pageHtml } = require('../src/panel');
+const { recentPicks } = require('../src/pick');
+const { unfinishedPick } = require('../src/unfinished');
 
 const repo = fs.realpathSync(process.argv[2] ?? '.');
 const port = Number(process.argv[3] ?? 4519);
@@ -55,14 +57,15 @@ window.acquireVsCodeApi = () => ({ getState: () => state, setState: (next) => { 
   for (const data of await answer.json()) window.postMessage(data, '*');
 } });`;
 
-const remembered = { filesAs: 'list', look: 'compact' };
+const remembered = { filesAs: 'list', look: 'compact', hoverScrolls: false };
 async function answerGraph(message) {
   switch (message.type) {
     case 'load': {
       const graph = await git.loadGraph(repo, message);
-      return [{ type: 'graph', request: message.request, repo, repoCount: 2, ...remembered, graph, repos: [{ root: repo, name: path.basename(repo) }, { root: '/tmp/other', name: 'other-project' }] }];
+      return [{ type: 'graph', request: message.request, repo, repoCount: 2, ...remembered, graph, pick: await unfinishedPick(repo), recent: await recentPicks(repo), repos: [{ root: repo, name: path.basename(repo) }, { root: '/tmp/other', name: 'other-project' }] }];
     }
     case 'filesAs': case 'look': remembered[message.type] = message.mode; return [];
+    case 'hoverScrolls': remembered.hoverScrolls = message.isOn; return [];
     case 'details': return [{ type: 'details', details: await git.getDetails(repo, message.sha) }];
     case 'compare': return [{ type: 'details', details: await git.compare(repo, message.base, message.sha) }];
     case 'stats': return [{ type: 'stats', stats: await git.getStats(repo, message.shas) }];

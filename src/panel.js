@@ -5,10 +5,14 @@ const git = require('./git');
 const { runAction } = require('./actions');
 const { explain } = require('./errors');
 const { codeColors } = require('./theme');
+const { recentPicks } = require('./pick');
+const { unfinishedPick } = require('./unfinished');
+const { readLast, keepLast } = require('./lastGraph');
 
 const VIEW_TYPE = 'myCommitGraph';
 const FILE_SCHEME = 'my-commit-graph';
 const REFRESH_DELAY_MS = 400;
+const PAGE = 1000;
 const MAX_ROWS = 200_000;
 const SHOWS_PROGRESS = new Set(['action', 'openFile', 'openOnDisk', 'diff', 'chooseRepos']);
 
@@ -80,6 +84,7 @@ class GraphPanel {
     if (message.type === 'chooseRepos') return this.store.choose();
     if (message.type === 'filesAs') return void this.store.context.globalState.update('filesAs', message.mode === 'tree' ? 'tree' : 'list');
     if (message.type === 'look') return void this.store.context.globalState.update('look', message.mode === 'timeline' ? 'timeline' : 'compact');
+    if (message.type === 'hoverScrolls') return void this.store.context.globalState.update('hoverScrolls', message.isOn === true);
     const { repo } = this.store;
     if (!repo) return;
     switch (message.type) {
@@ -113,19 +118,33 @@ class GraphPanel {
     this.target = null;
     if (fresh) this.sendColors();
     const { repo, shown } = await this.store.open(wanted ?? undefined);
-    const safeLimit = Math.min(Math.max(Number(limit) || 1000, 1), MAX_ROWS);
-    const graph = await git.loadGraph(repo, { filter, limit: safeLimit, hideMerges });
-    const data = {
-      graph: { ...graph, hasMore: graph.hasMore && safeLimit < MAX_ROWS }, repo, repoCount: this.store.all.length,
-      filesAs: this.store.context.globalState.get('filesAs', 'list'),
-      look: this.store.context.globalState.get('look', 'compact'),
+    const safeLimit = Math.min(Math.max(Number(limit) || PAGE, 1), MAX_ROWS);
+    const { context } = this.store;
+    const loading = Promise.all([git.loadGraph(repo, { filter, limit: safeLimit, hideMerges }), unfinishedPick(repo), recentPicks(repo)]);
+    loading.catch(() => {}); // it is awaited below
+    const dataOf = (graph, pick, recent) => ({
+      graph, pick, recent, repo, repoCount: this.store.all.length,
+      filesAs: context.globalState.get('filesAs', 'list'),
+      look: context.globalState.get('look', 'compact'),
+      hoverScrolls: context.globalState.get('hoverScrolls', false),
       repos: shown.map((root) => ({ root, name: path.basename(root) })),
-    };
+    });
+    // A new page starts with the graph of last time, and the real one replaces it when Git has answered.
+    const key = safeLimit === PAGE ? JSON.stringify([context.extension.packageJSON.version, repo, filter, Boolean(hideMerges)]) : null;
+    const last = fresh && !sha && key ? await readLast(context, key) : null;
+    if (last) {
+      const old = dataOf(last.graph, null, last.recent);
+      this.signature = JSON.stringify([old, safeLimit, hideMerges]);
+      this.post('graph', { request, ...old });
+    }
+    const [graph, pick, recent] = await loading;
+    const data = dataOf({ ...graph, hasMore: graph.hasMore && safeLimit < MAX_ROWS }, pick, recent);
     // Most refreshes change nothing on screen, for example a second save of the same file.
     const signature = JSON.stringify([data, safeLimit, hideMerges]);
-    const isSame = !fresh && signature === this.signature;
+    const isSame = (!fresh || Boolean(last)) && signature === this.signature;
     this.signature = signature;
     this.post(isSame ? 'same' : 'graph', isSame ? { request } : { request, select: sha, ...data });
+    if (key && !isSame) keepLast(context, key, { graph: data.graph, recent }).catch((error) => console.error('My Commit Graph could not keep its last graph:', error));
   }
 
   /** Only the newest search matters, so stop the one before it. */

@@ -135,3 +135,18 @@ test('a commit written long ago and rebased today shows when it was added', asyn
   assert.equal(row.time, Number(g('show', '-s', '--format=%ct')));
   assert.equal(row.written, 1600000000);
 });
+
+test('for a branch without a remote copy, the commits that are on no remote are counted', async (t) => {
+  const { repo, g } = makeRepo(t);
+  const count = async () => (await git.loadGraph(repo)).head.unpublished;
+  g('commit', '-q', '--allow-empty', '-m', 'one');
+  assert.equal(await count(), 0); // there is no remote to push to
+  g('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  g('config', 'remote.origin.url', repo); g('config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*');
+  g('checkout', '-qb', 'topic');
+  assert.equal(await count(), 0);
+  g('commit', '-q', '--allow-empty', '-m', 'two'); g('commit', '-q', '--allow-empty', '-m', 'three');
+  assert.equal(await count(), 2);
+  g('branch', '-q', '--set-upstream-to=origin/main');
+  assert.equal(await count(), 0); // Git counts this one itself
+});

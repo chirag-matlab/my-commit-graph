@@ -1,6 +1,7 @@
 import { el } from './dom.js';
 import { icon } from './icons.js';
 import { show } from './motion.js';
+import { pickItems } from './pickBar.js';
 import { menuTip } from './texts.js';
 
 const EDGE = 4; // the smallest gap to the edge of the page, and between a menu and its button
@@ -79,7 +80,8 @@ export const toggleMenu = (button, items) => (open?.beside === button ? closeMen
 /** One Git action, with the explanation of what it does. */
 const action = (act, name, label, target) => ({ label, tip: menuTip(name, label.replace('…', '')), run: () => act(name, target) });
 
-export function menuItems(row, refs, act, copy) {
+export function menuItems(row, refs, act, copy, { canDelete, pick, addToTray }) {
+  if (row.sha === 'WIP' && pick) return pickItems(pick, act); // Git cannot stash until it is finished
   if (row.sha === 'WIP') return [action(act, 'stashSave', 'Stash All Changes…')];
   const { sha } = row;
   const copies = [
@@ -98,8 +100,9 @@ export function menuItems(row, refs, act, copy) {
     action(act, 'createBranch', 'New Branch Here…', { sha }),
     action(act, 'createTag', 'New Tag Here…', { sha }), '-',
     action(act, 'cherryPick', 'Cherry-Pick onto Current Branch…', { sha }),
-    action(act, 'pickOntoBranch', 'Cherry-Pick onto Another Branch…', { sha }),
+    { ...action(act, 'pickOntoBranch', 'Cherry-Pick onto Another Branch…'), run: addToTray },
     action(act, 'revert', 'Revert…', { sha }),
+    ...(canDelete ? [action(act, 'deleteCommit', 'Delete Commit…', { sha })] : []),
     action(act, 'rebase', 'Rebase Current Branch onto This…', { sha }),
     action(act, 'reset', 'Reset Current Branch to This…', { sha }), '-', ...copies,
   ];

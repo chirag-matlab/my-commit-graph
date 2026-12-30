@@ -1,10 +1,13 @@
 'use strict';
+const fs = require('node:fs/promises');
 const path = require('node:path');
 const vscode = require('vscode');
 const git = require('./git');
 const { getBranches } = require('./branches');
 const { inOneLine, SOURCE_CONTROL } = require('./errors');
-const { pickOnto, undoPick, pickArguments, folderOf } = require('./pick');
+const { pickOnto, undoPick, pickArguments, folderOf, recentPicks } = require('./pick');
+const { finishPick, skipPick, cancelPick, sidesOf, settle } = require('./unfinished');
+const { planDelete, deleteCommit } = require('./deleteCommit');
 
 /** The ref Git leaves behind while each operation is stopped on conflicts. */
 const CONFLICT_MARKERS = { merge: 'MERGE_HEAD', rebase: 'REBASE_HEAD', 'cherry-pick': 'CHERRY_PICK_HEAD', revert: 'REVERT_HEAD' };
@@ -49,7 +52,7 @@ async function runOrAbort(repo, args, done) {
     if (!stopped) throw error;
     const choice = await vscode.window.showWarningMessage(
       `The ${operation} stopped on conflicts.`,
-      { modal: true, detail: 'Keep it to fix the conflicts in Source Control, or abort to go back.' },
+      { modal: true, detail: `Keep it to fix the conflicts ${operation === 'cherry-pick' ? 'and finish it in the graph' : 'in Source Control'}, or abort to go back.` },
       'Keep and Fix', 'Abort',
     );
     if (choice !== 'Abort') return undefined;
@@ -85,9 +88,13 @@ async function bringBack(repo, saved) {
 /** Push a branch that the remote does not have yet, and connect the two. */
 async function publish(repo, branch) {
   const remotes = (await git.run(repo, ['remote'])).split('\n').filter(Boolean);
-  if (!remotes.length) throw new Error('This repository has no remote to push to.');
-  const remote = remotes.length === 1 ? remotes[0] : remotes.includes('origin') ? 'origin' : await vscode.window.showQuickPick(remotes, { title: `Publish ${branch} to which remote?` });
+  if (!remotes.length) {
+    throw Object.assign(new Error('This repository has no remote, so there is nowhere to push.'), { text: 'Nothing was pushed. Add a remote in the terminal first, for example: git remote add origin <address>' });
+  }
+  const preferred = (await git.run(repo, ['config', '--get', 'remote.pushDefault'], { okCodes: [0, 1] })).trim();
+  const remote = remotes.includes(preferred) ? preferred : remotes.length === 1 ? remotes[0] : remotes.includes('origin') ? 'origin' : await vscode.window.showQuickPick(remotes, { title: `Publish ${branch} to which remote?` });
   if (!remote) return undefined;
+  if (!(await confirm(`Publish ${branch} to ${remote}?`, 'Publish', `Repository: ${path.basename(repo)}\nThe branch is not on the remote yet. This puts it there, with its commits.`))) return undefined;
   await runRemote(repo, ['push', '-u', remote, branch]);
   return `Published ${branch}.`;
 }
@@ -101,6 +108,26 @@ async function pull(repo) {
   await runRemote(repo, ['pull', '--ff-only']);
   const count = await countIn(repo, `${sha}..HEAD`);
   return count ? `Pulled ${commits(count)}.` : 'Already up to date.';
+}
+
+/** Where a branch lives on the remote: { remote, from, tip }, or null for a local branch that is not connected to one. tip: our copy of it. */
+async function remoteOf(repo, ref) {
+  if (ref.kind === 'branch') {
+    const [remote, from, tip] = (await git.run(repo, ['for-each-ref', '--format=%(upstream:remotename)%1f%(upstream:remoteref)%1f%(upstream)', ref.full])).trim().split('\x1f');
+    return remote && from ? { remote, from, tip } : null;
+  }
+  const remotes = (await git.run(repo, ['remote'])).split('\n').filter((name) => name && ref.name.startsWith(`${name}/`));
+  const remote = remotes.sort((a, b) => b.length - a.length)[0]; // the name of a remote can have a slash too
+  return remote ? { remote, from: `refs/heads/${ref.name.slice(remote.length + 1)}`, tip: ref.full } : null;
+}
+
+/** Get the newest commits of one branch from the remote, and nothing else. */
+async function fetchOne(repo, full) {
+  const ref = await findRef(repo, full);
+  const place = await remoteOf(repo, ref);
+  if (!place) throw new Error(`${ref.name} is not connected to a remote branch.`);
+  await runRemote(repo, ['fetch', place.remote, place.from]);
+  return { ref, ...place };
 }
 
 function runRemote(repo, args) {
@@ -117,40 +144,76 @@ async function offerUndo(repo, ref, text, { before, after }) {
   const choice = await vscode.window.showInformationMessage(text, 'Undo');
   if (choice !== 'Undo') return;
   await undoPick(repo, ref.full, before, after);
+  if (ref.isNew) await git.run(repo, ['branch', '-D', '--', ref.name]);
   vscode.window.showInformationMessage(`Undone. ${ref.name} is back to how it was.`);
 }
 
-/** Do the pick again where the branch lives, and leave the conflicts there to be fixed. */
-async function offerToFix(repo, ref, sha, files) {
+/** Do the pick again where the branch lives, and leave the conflicts there to be fixed. Returns false when the user does not want to. */
+async function offerToFix(repo, ref, shas, files) {
   const elsewhere = await folderOf(repo, ref.full);
   const isHere = ref.current;
   const button = isHere ? 'Fix Conflicts' : elsewhere ? 'Open Its Folder and Fix' : `Switch to ${ref.name} and Fix`;
   const names = files.slice(0, 5).join('\n') + (files.length > 5 ? `\nand ${files.length - 5} more` : '');
-  if (!(await confirm(`This commit conflicts with ${ref.name}. Nothing was changed.`, button, names))) return;
+  if (!(await confirm(`${shas.length === 1 ? 'This commit conflicts' : 'These commits conflict'} with ${ref.name}. Nothing was changed.`, button, names))) return false;
   if (!isHere && !elsewhere) await git.run(repo, ['checkout', ref.name, '--']);
   const folder = elsewhere ?? repo;
-  await git.run(folder, await pickArguments(repo, sha)).catch(() => {}); // it stops on the conflicts we expect
+  await git.run(folder, await pickArguments(repo, shas, ref.full)).catch(() => {}); // it stops on the conflicts we expect
   if (!isHere && elsewhere) await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(folder), { forceNewWindow: true });
-  else await vscode.commands.executeCommand('workbench.view.scm');
+  else await vscode.commands.executeCommand('myCommitGraph.open'); // the bar in the graph lists the files
+  return true;
 }
 
+/** The local branch for a branch. isNew: it is only on the remote, so it has to be made first. */
+async function localFor(repo, ref) {
+  if (ref.kind === 'branch') return ref;
+  const name = ref.name.split('/').slice(1).join('/');
+  if (name.startsWith('-')) throw new Error('Names that start with "-" are not supported.');
+  const full = `refs/heads/${name}`;
+  return (await git.getRefs(repo)).find((r) => r.full === full) ?? { name, full, kind: 'branch', current: false, isNew: true };
+}
+
+/** Words about pushing, or nothing in a repository without a remote. */
+const ifRemote = async (repo, words) => ((await git.hasRemote(repo)) ? words : '');
+
+/** Say what happened after going on with a cherry-pick. */
+async function afterPick(repo, result) {
+  if (result === 'next') return 'The next commit of this cherry-pick is waiting now.';
+  if (result === 'empty') return 'Nothing is left to add. Skip this commit, or cancel.';
+  const { branch } = await git.getHead(repo);
+  return branch ? `Added to ${branch}.${await ifRemote(repo, ' It is not pushed yet.')}` : 'Added the commit.';
+}
+
+const revert = (repo, sha) => runOrAbort(repo, ['revert', '--no-edit', sha], `Reverted ${git.short(sha)}.`);
+
 const ACTIONS = {
-  /** Copy a commit onto a branch. It asks first, because a drop can land on the wrong branch. */
-  async pickOnto(repo, { sha, ref: full }) {
-    const ref = await findRef(repo, full);
-    if (ref.kind !== 'branch') throw new Error(`Check out ${ref.name} first, so that you have a local copy to add the commit to.`);
-    const subject = (await git.run(repo, ['show', '-s', '--format=%s', sha])).trim();
+  /** Copy commits (oldest first) onto a branch. It asks first, because a drop can land on the wrong branch. The tray has its own question. */
+  async pickOnto(repo, { sha, shas = [sha], ref: full, isConfirmed }) {
+    if (!shas.length) return;
+    const wanted = await findRef(repo, full);
+    if (wanted.kind === 'tag') throw new Error('A tag cannot get new commits. Choose a branch.');
+    const ref = await localFor(repo, wanted);
+    const subject = shas.length > 1 ? commits(shas.length) : `"${(await git.run(repo, ['show', '-s', '--format=%s', shas[0]])).trim()}"`;
     const warning = git.MAIN_BRANCHES.has(ref.name) ? `${ref.name} is a main branch. ` : '';
-    if (!(await confirm(`Cherry-pick onto ${ref.name}?`, 'Cherry-Pick', `${subject}\n\n${warning}Nothing is pushed.`))) return;
-    const result = await pickOnto(repo, sha, full);
-    if (result.status === 'already') vscode.window.showInformationMessage(`${ref.name} already has this change.`);
-    else if (result.status === 'conflict') inBackground(offerToFix(repo, ref, sha, result.files));
-    else inBackground(offerUndo(repo, ref, `Added "${subject}" to ${ref.name}. It is not pushed yet.`, result));
+    const making = ref.isNew ? `It is only on the remote (${wanted.name}), so a branch is made on this computer first. ` : '';
+    if (!isConfirmed && !(await confirm(`Cherry-pick onto ${ref.name}?`, 'Cherry-Pick', `${subject}\n\n${warning}${making}${await ifRemote(repo, 'Nothing is pushed.')}`.trim()))) return;
+    if (ref.isNew) await git.run(repo, ['branch', '--track', ref.name, wanted.full]);
+    const removeNew = async () => { if (ref.isNew) await git.run(repo, ['branch', '-D', '--', ref.name]); };
+    const result = await pickOnto(repo, shas, ref.full).catch(async (error) => { await removeNew(); throw error; });
+    if (result.status === 'already') {
+      await removeNew();
+      vscode.window.showInformationMessage(`${ref.name} already has ${shas.length === 1 ? 'this change' : 'these changes'}.`);
+    } else if (result.status === 'conflict') inBackground(offerToFix(repo, ref, shas, result.files).then((isFixing) => (isFixing ? undefined : removeNew())));
+    else inBackground(offerUndo(repo, ref, `Added ${subject} to ${ref.name}.${await ifRemote(repo, ' It is not pushed yet.')}`, result));
   },
   async pickOntoBranch(repo, { sha }) {
-    const { local } = await getBranches(repo);
-    const items = local.sort((a, b) => b.time - a.time).map((branch) => ({ label: branch.name, description: branch.age, full: branch.full }));
-    const choice = await vscode.window.showQuickPick(items, { title: 'Cherry-pick onto which branch?' });
+    const [{ local, remote }, recent] = await Promise.all([getBranches(repo), recentPicks(repo)]);
+    const names = new Set(local.map((branch) => branch.name));
+    const onlyRemote = remote.filter((branch) => !names.has(branch.name.split('/').slice(1).join('/')));
+    // The current branch, the ones you picked onto lately, then the newest work.
+    const rank = ({ current, full }) => (current ? -1 : recent.includes(full) ? recent.indexOf(full) : Infinity);
+    const items = [...local, ...onlyRemote].sort((a, b) => (rank(a) === rank(b) ? b.time - a.time : rank(a) - rank(b)))
+      .map((branch) => ({ label: branch.name, description: [branch.current && 'current', !branch.isLocal && 'only on the remote', branch.age].filter(Boolean).join(' · '), full: branch.full }));
+    const choice = await vscode.window.showQuickPick(items, { title: 'Cherry-pick onto which branch?', placeHolder: 'Type a part of the name' });
     if (choice) await ACTIONS.pickOnto(repo, { sha, ref: choice.full });
   },
   async checkoutCommit(repo, { sha, keepWork }) {
@@ -169,10 +232,9 @@ const ACTIONS = {
       return `Switched to ${ref.name}.`;
     }
     if (ref.kind === 'tag') return ACTIONS.checkoutCommit(repo, { sha: ref.sha });
-    const local = ref.name.split('/').slice(1).join('/');
-    const exists = (await git.getRefs(repo)).some((r) => r.full === `refs/heads/${local}`);
-    await git.run(repo, exists ? ['checkout', local, '--'] : ['checkout', '--track', '-b', local, ref.name]);
-    return `Switched to ${local}.`;
+    const local = await localFor(repo, ref);
+    await git.run(repo, local.isNew ? ['checkout', '--track', '-b', local.name, ref.name] : ['checkout', local.name, '--']);
+    return `Switched to ${local.name}.`;
   },
   async createBranch(repo, { sha }) {
     const name = await askName(repo, 'branch');
@@ -193,8 +255,60 @@ const ACTIONS = {
   },
   async revert(repo, { sha }) {
     if (await confirm(`Revert ${git.short(sha)}?`, 'Revert', 'This adds a new commit that undoes it.')) {
-      return runOrAbort(repo, ['revert', '--no-edit', sha], `Reverted ${git.short(sha)}.`);
+      return revert(repo, sha);
     }
+  },
+  finishPick: async (repo, { sha }) => afterPick(repo, await finishPick(repo, sha)),
+  /** One side deleted the file, or it is not text, so there are no lines to join. */
+  async chooseVersion(repo, { sha, path: file }) {
+    const { ours, theirs } = await sidesOf(repo, sha, file);
+    const { branch } = await git.getHead(repo);
+    const [us, name] = [branch ?? 'Your side', path.basename(file)];
+    const ask = (message, detail, ...buttons) => vscode.window.showWarningMessage(message, { modal: true, detail: `${file}\n\n${detail}` }, ...buttons);
+    if (ours && theirs) {
+      const choice = await ask(`Which version of ${name} do you want?`, 'Git cannot join the two versions of this file.', 'Keep Branch Version', 'Use Commit Version');
+      if (!choice) return undefined;
+      await settle(repo, file, choice === 'Use Commit Version' ? 'theirs' : 'ours');
+      return choice === 'Use Commit Version' ? `Used the commit's version of ${name}.` : `Kept your branch's version of ${name}.`;
+    }
+    const canKeep = ours || theirs;
+    const why = !canKeep ? 'Both sides deleted or renamed this file.' : theirs ? `${us} deleted this file, and the commit changed it.` : `The commit deletes this file, and ${us} changed it.`;
+    const choice = await ask(canKeep ? `Keep or delete ${name}?` : `Delete ${name}?`, why, ...(canKeep ? ['Keep File', 'Delete File', 'Open File'] : ['Delete File']));
+    const onDisk = path.join(repo, file);
+    const isOnDisk = await fs.access(onDisk).then(() => true, () => false);
+    if (choice === 'Delete File') {
+      await settle(repo, file, 'none');
+      return `Deleted ${name}.`;
+    }
+    if (choice === 'Open File' && !isOnDisk) throw new Error(`${name} is not in your folder now. Keep it to get it back.`);
+    if (choice === 'Open File') return void (await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(onDisk), { preview: false }));
+    if (choice !== 'Keep File') return undefined;
+    await settle(repo, file, isOnDisk ? 'file' : theirs ? 'theirs' : 'ours');
+    return `Kept ${name}.`;
+  },
+  async skipPick(repo, { sha }) {
+    return (await skipPick(repo, sha)) === 'next' ? afterPick(repo, 'next') : 'Skipped. The branch already had this change.';
+  },
+  async cancelPick(repo, { sha }) {
+    if (await confirm('Cancel this cherry-pick?', 'Cancel Cherry-Pick', 'The branch goes back to how it was. What you did to fix the conflicts is lost.')) {
+      await cancelPick(repo, sha);
+      return 'Cancelled the cherry-pick. The branch is as it was.';
+    }
+  },
+  /** Take a commit out of the branch you are on. */
+  async deleteCommit(repo, { sha }) {
+    const plan = await planDelete(repo, sha);
+    const { branch, newer, subject, remotes } = plan;
+    const detail = [
+      `Its changes are removed from your files.${newer ? ` The ${newer === 1 ? 'newer commit stays, but gets a new ID' : `${newer} newer commits stay, but get new IDs`}.` : ''}`,
+      git.MAIN_BRANCHES.has(branch) && `${branch} is a main branch.`,
+      remotes.length > 0 && `This commit is already on the remote (${remotes.slice(0, 3).join(', ')}${remotes.length > 3 ? ` and ${remotes.length - 3} more` : ''}). It stays there until you force push, which can disrupt your team. Revert is the safe choice.`,
+    ].filter(Boolean).join('\n\n');
+    const choice = await vscode.window.showWarningMessage(`Delete "${subject}" from ${branch}?`, { modal: true, detail }, 'Delete Commit', ...(remotes.length ? ['Revert Instead'] : []));
+    if (choice === 'Revert Instead') return revert(repo, sha);
+    if (choice !== 'Delete Commit') return undefined;
+    const result = await keepingWork(repo, () => deleteCommit(repo, sha, plan));
+    inBackground(offerUndo(repo, { name: branch, full: `refs/heads/${branch}` }, `Deleted "${subject}" from ${branch}.`, result));
   },
   async merge(repo, { ref: full }) {
     const ref = await findRef(repo, full);
@@ -257,11 +371,43 @@ const ACTIONS = {
     if (merge) return ACTIONS.merge(repo, { ref: (await git.run(repo, ['rev-parse', '--symbolic-full-name', '@{upstream}'])).trim() });
     return keepWork ? `${await keepingWork(repo, () => pull(repo))} Your changes are back.` : pull(repo);
   },
+  async fetchBranch(repo, { ref: full }) {
+    const { ref, tip } = await fetchOne(repo, full);
+    const waiting = ref.kind === 'branch' && await countIn(repo, `${full}..${tip}`);
+    return `Fetched ${ref.name}.${waiting ? ` ${commits(waiting)} to pull.` : waiting === 0 ? ' Nothing new to pull.' : ''}`;
+  },
+  /** Bring a branch up to date without switching to it. */
+  async pullBranch(repo, { ref: full }) {
+    const { ref, tip } = await fetchOne(repo, full);
+    if (ref.kind !== 'branch') throw new Error('Only a local branch can be pulled.');
+    if (ref.current) return pull(repo);
+    const [behind, ahead] = [await countIn(repo, `${full}..${tip}`), await countIn(repo, `${tip}..${full}`)];
+    if (behind === null) throw new Error(`${ref.name} could not be compared with its remote branch, so it was not pulled.`);
+    if (!behind) return `${ref.name} is already up to date.`;
+    if (ahead) {
+      throw Object.assign(new Error(`${ref.name} and its remote branch both have new commits.`), { text: 'Nothing was changed. Check out the branch, then pull, to merge them.', fix: { label: `Check Out ${ref.name}`, name: 'checkoutRef', ref: full } });
+    }
+    const folder = await folderOf(repo, full);
+    if (folder) await git.run(folder, ['merge', '--ff-only', tip]); // it is open in another folder, so its files move along
+    else await git.run(repo, ['fetch', '.', `${tip}:${full}`]); // this only ever moves a branch forward
+    return `Pulled ${commits(behind)} into ${ref.name}. You are still on your branch.`;
+  },
+  async pushBranch(repo, { ref: full }) {
+    const ref = await findRef(repo, full);
+    if (ref.kind !== 'branch') throw new Error('Only a local branch can be pushed.');
+    const place = await remoteOf(repo, ref);
+    if (!place) return publish(repo, ref.name);
+    if (!(await confirm(`Push ${ref.name}?`, 'Push', `Repository: ${path.basename(repo)}`))) return undefined;
+    const waiting = await countIn(repo, `${place.tip}..${full}`);
+    await runRemote(repo, ['push', place.remote, `${full}:${place.from}`]);
+    return waiting ? `Pushed ${commits(waiting)} of ${ref.name}.` : `Pushed ${ref.name}.`;
+  },
   openSourceControl: async () => void (await vscode.commands.executeCommand('workbench.view.scm')),
-  async push(repo, { publish: isNew }) {
+  async push(repo) {
     const { branch } = await git.getHead(repo);
     if (!branch) throw new Error('Check out a branch before you push.');
-    if (isNew) return publish(repo, branch);
+    const upstream = (await git.run(repo, ['for-each-ref', '--format=%(upstream)', `refs/heads/${branch}`])).trim();
+    if (!upstream) return publish(repo, branch);
     if (await confirm(`Push ${branch}?`, 'Push', `Repository: ${path.basename(repo)}`)) {
       const waiting = await countIn(repo, '@{upstream}..HEAD');
       await runRemote(repo, ['push']);
@@ -273,7 +419,7 @@ const ACTIONS = {
 /** Returns what was done in words, or nothing when the user cancelled or was told in another way. */
 async function runAction(repo, name, target) {
   if (!Object.hasOwn(ACTIONS, name)) throw new Error('Unknown action.');
-  if (target.sha !== undefined) git.assertSha(target.sha);
+  for (const sha of [target.sha, ...(target.shas ?? [])]) if (sha !== undefined) git.assertSha(sha);
   return ACTIONS[name](repo, target);
 }
 

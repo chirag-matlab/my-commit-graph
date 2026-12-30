@@ -7,14 +7,15 @@ import { buttonTip } from './texts.js';
 const STATUS = { A: 'Added', M: 'Modified', D: 'Deleted', R: 'Renamed', C: 'Copied', T: 'Type changed', U: 'Conflict' };
 
 function fileButton(file, details, { openFile, fileMenu }, showFolder = true) {
+  const status = file.conflict ? 'U' : file.status;
   const cut = file.path.lastIndexOf('/') + 1;
   const title = file.oldPath === file.path ? file.path : `${file.oldPath} → ${file.path}`;
   return el('li', {}, el('button', {
-    class: `file file-${file.status}`, tip: { title, onlyIfCut: true }, 'data-path': file.path,
+    class: `file file-${status}`, tip: { title, onlyIfCut: true }, 'data-path': file.path,
     onclick: () => openFile(details, file),
     oncontextmenu: (event) => { event.preventDefault(); fileMenu(details, file, event); },
   },
-    el('span', { class: `status status-${file.status}`, tip: { title: STATUS[file.status] }, 'aria-label': STATUS[file.status] }, file.status),
+    el('span', { class: `status status-${status}`, tip: { title: STATUS[status] }, 'aria-label': STATUS[status] }, file.conflict ? '!' : status),
     el('span', { class: 'name' }, file.path.slice(cut)),
     el('span', { class: 'folder' }, showFolder ? file.path.slice(0, cut) : ''),
     file.added !== null && file.status !== 'D' && el('span', { class: 'plus' }, `+${file.added}`),
@@ -95,8 +96,9 @@ export function renderPending(row, { diffPane, ...known }) {
 /** The message, the files, and the changes of the open file, side by side. */
 export function renderDetails(details, { select, openFile, fileMenu, filesAs, setFilesAs, diffPane, ...known }) {
   const count = details.files.length;
+  const conflicts = details.files.filter((file) => file.conflict).length;
   return [
-    panelHead(details, known, el('span', { class: 'file-count quiet' }, `${count} ${count === 1 ? 'file' : 'files'} changed`), viewAsButton(filesAs, setFilesAs)),
+    panelHead(details, known, el('span', { class: 'file-count quiet' }, `${count} ${count === 1 ? 'file' : 'files'} changed`, conflicts > 0 && el('span', { class: 'conflicts' }, `, ${conflicts} ${conflicts === 1 ? 'conflict' : 'conflicts'}`)), viewAsButton(filesAs, setFilesAs)),
     el('div', { class: 'details-body' },
       details.sha !== 'WIP' && !details.compared && commitInfo(details, select),
       el('div', { class: 'file-pane' }, el('ul', { class: 'files' }, ...fileRows(details.files, details, { openFile, fileMenu }, filesAs))),
