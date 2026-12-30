@@ -16,12 +16,21 @@ export function replayer(area, list, rowOf) {
   const layer = el('div', { class: 'replay canvas', 'aria-hidden': 'true' });
   area.append(layer);
   let running = [];
+  let waiting = null;
 
   function stop() {
     const all = running;
     running = [];
     for (const animation of all) animation.cancel();
     layer.replaceChildren();
+    const next = waiting;
+    waiting = null;
+    next?.();
+  }
+
+  /** Do this now, or when the movement has ended. Only the last one counts. */
+  function afterwards(work) {
+    if (running.length) waiting = work; else work();
   }
 
   const boxOf = (node) => {
@@ -122,5 +131,5 @@ export function replayer(area, list, rowOf) {
     Promise.allSettled(mine.map(({ finished }) => finished)).then(() => { if (running === mine) stop(); });
   }
 
-  return { look, play, stop };
+  return { look, play, stop, afterwards };
 }

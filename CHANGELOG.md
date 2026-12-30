@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+
+- The movement after an action is no longer cut off by a refresh that follows it.
+
 ## 1.4.0
 
 - **See what each action did:** pull, push, cherry-pick, revert and delete now move in the graph. A cherry-pick lifts a copy off the commit and puts it on the other branch. Nothing moves when Reduce Motion is on.
