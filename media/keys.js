@@ -4,7 +4,7 @@ import { el } from './dom.js';
 export function listenForKeys(shortcuts) {
   const help = el('dialog', { class: 'help moves', 'aria-label': 'Keyboard shortcuts' },
     el('div', { class: 'help-body' }, el('h2', {}, 'Keyboard shortcuts'),
-    el('dl', {}, ...[...shortcuts, { key: '↑ ↓', label: 'Move between commits' }, { key: 'Esc', label: 'Close details' }, { key: 'Drag', label: 'Drop a commit on a branch to cherry-pick it' }]
+    el('dl', {}, ...[...shortcuts, { key: '↑ ↓', label: 'Move between commits' }, { key: 'Esc', label: 'Close details' }, { key: 'Shift+Click', label: 'Put every commit up to this one in the tray' }, { key: 'Drag', label: 'Drop a commit in the tray or on a branch, to cherry-pick it' }]
       .flatMap(({ key, label }) => [el('dt', {}, el('kbd', {}, key)), el('dd', {}, label)])),
     el('form', { method: 'dialog' }, el('button', {}, 'Close'))));
   help.addEventListener('click', (event) => { if (event.target === help) help.close(); }); // the dark area around it

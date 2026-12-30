@@ -87,7 +87,7 @@ class RepoStore {
       this.timer = setTimeout(() => this.changes.fire(), REFRESH_DELAY_MS);
     };
     this.watchers = [...new Set(found.join('\n').split('\n').filter(Boolean))].map((dir) => {
-      const pattern = new vscode.RelativePattern(vscode.Uri.file(dir), '{HEAD,index,packed-refs,refs/**}');
+      const pattern = new vscode.RelativePattern(vscode.Uri.file(dir), '{HEAD,CHERRY_PICK_HEAD,index,packed-refs,refs/**}');
       const watcher = vscode.workspace.createFileSystemWatcher(pattern);
       watcher.onDidChange(changed);
       watcher.onDidCreate(changed);

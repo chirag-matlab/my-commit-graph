@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0
+
+- **Finish a cherry-pick in the graph:** when one stops on conflicts, a bar over the graph lists the files to fix. For a file that one side deleted, click it to keep or delete it. Then click **Finish Cherry-Pick**, or **Cancel** to go back.
+- **See conflicts everywhere:** the row of your uncommitted changes says how many files have conflicts, the bottom panel lists them first with a button to solve each one, and the sidebar shows the cherry-pick with buttons to finish or cancel it.
+- **Delete a commit:** right-click a commit of your branch. You confirm first, your uncommitted work stays, and **Undo** brings the commit back.
+- **Cherry-pick onto any branch:** branches that are only on the remote are listed too. Drop a commit in the tray, or press `p`. It then follows your pointer: type a part of a name and press Enter, or click any branch. The tray holds several commits, to pick them together, and **Shift+click** adds a whole range. Before anything happens you see where the commits come from and how the branch will look. Branches you picked onto lately come first.
+- **Push counts new branches:** for a branch that is not on the remote yet, **Push** shows how many commits only you have, and asks to publish the branch.
+- **Fetch, pull and push any branch:** point at a branch in the sidebar for its buttons. You stay on the branch you are on. A click on a branch now opens its commits there, and the graph button shows it in the graph.
+- **A calmer graph:** it no longer scrolls sideways when you point at a commit. Click the commit to scroll to its dot. **Don't scroll on hover** in the **…** menu turns this off.
+- **Faster:** scrolling only draws the rows that are new, and the graph opens with what it showed last while Git looks for changes.
+
 ## 1.1.1
 
 - **Code looks like your code:** the changes in the bottom panel use the colors of your editor's theme.

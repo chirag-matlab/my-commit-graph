@@ -8,10 +8,10 @@ const GIT = { fetch: ['Fetch', 'Fetching…'], pull: ['Pull', 'Pulling…'], pus
 
 /**
  * The bar above the commits. It shows the state it is given, and tells "on" what the user asked for:
- * repo(root), filter(value), mine(), merges(), repos(), keys(), look(), git(name), search(), step(1 or -1).
+ * repo(root), filter(value), mine(), merges(), repos(), keys(), look(), hover(), git(name), search(), step(1 or -1).
  */
 export function toolbar(on) {
-  let state = { look: 'compact', filter: 'all', hideMerges: false, hasFork: false, repoCount: 1, ahead: 0, behind: 0 };
+  let state = { look: 'compact', filter: 'all', hideMerges: false, hasFork: false, hoverScrolls: false, repoCount: 1, ahead: 0, behind: 0 };
   let working = null;
 
   const repoPicker = picker({ label: 'Repository', hint: 'Search repositories', tip: buttonTip('repo'), onChoose: on.repo });
@@ -37,6 +37,7 @@ export function toolbar(on) {
     onclick: () => toggleMenu(more, [
       { label: 'My branch commits', checked: state.filter === 'current', tip: buttonTip('mine'), run: on.mine },
       state.hasFork && { label: 'Hide merges', checked: state.hideMerges, tip: buttonTip('merges'), run: on.merges },
+      { label: "Don't scroll on hover", checked: !state.hoverScrolls, tip: buttonTip('hover'), run: on.hover },
       '-',
       state.repoCount > 1 && { label: 'Choose repositories…', tip: buttonTip('repos'), run: on.repos },
       { label: 'Keyboard shortcuts', tip: buttonTip('keys'), run: on.keys },
@@ -63,7 +64,7 @@ export function toolbar(on) {
     /** Only one of fetch, pull and push can run at a time. */
     setGitBusy: (name, isBusy) => { working = isBusy ? name : null; labelGitButtons(); },
     setMatches: (text, hasAny) => { matchCount.textContent = text; previous.hidden = next.hidden = !hasAny; },
-    /** change: any of { filter, hideMerges, hasFork, repoCount, repos, repo, refs, head, look } */
+    /** change: any of { filter, hideMerges, hasFork, repoCount, repos, repo, refs, head, look, hoverScrolls } */
     update: (change) => {
       state = { ...state, ...change };
       if (change.repos) {
@@ -78,7 +79,7 @@ export function toolbar(on) {
         ]);
         const track = change.refs.find((ref) => ref.current)?.track ?? ''; // as in "ahead 1, behind 9"
         const count = (word) => Number(track.match(new RegExp(`${word} (\\d+)`))?.[1] ?? 0);
-        state = { ...state, ahead: count('ahead'), behind: count('behind') };
+        state = { ...state, ahead: count('ahead') || state.head.unpublished, behind: count('behind') };
         labelGitButtons();
       }
       filterPicker.set(state.filter);

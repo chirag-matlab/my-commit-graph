@@ -1,6 +1,6 @@
 /* Values come from tokens.css, which is loaded first. */
 @property --graph-width { syntax: "<length>"; inherits: true; initial-value: 120px; }
-body { transition: --graph-width var(--open) ease-out; }
+section { transition: --graph-width var(--open) var(--ease); } /* not on the body, or every frame styles the whole page again */
 .lane-0 { --lane: var(--lane-0); } .lane-1 { --lane: var(--lane-1); } .lane-2 { --lane: var(--lane-2); } .lane-3 { --lane: var(--lane-3); } .lane-4 { --lane: var(--lane-4); } .lane-5 { --lane: var(--lane-5); } .lane-6 { --lane: var(--lane-6); } .lane-7 { --lane: var(--lane-7); }
 
 * { box-sizing: border-box; }
@@ -77,12 +77,27 @@ input::placeholder { color: var(--field-hint); }
 .vscode-reduce-motion .progress::after { width: 100%; animation: none; opacity: .7; }
 .first-load { margin: 0; padding: 16px 12px; color: var(--quiet); }
 
+/* A cherry-pick that waits to be finished. It floats like the messages, so that no commit moves. */
+.pick-bar { --from: translateY(12px); position: absolute; z-index: 3; inset: auto var(--space-4) var(--space-4); width: fit-content; max-width: calc(100% - 2 * var(--space-4)); margin-inline: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--waits-pull) 50%, var(--page)); border-radius: var(--corner-l); background: color-mix(in srgb, var(--waits-pull) 14%, var(--page)); box-shadow: var(--shadow); }
+.pick-bar.is-ready { border-color: color-mix(in srgb, var(--waits-push) 50%, var(--page)); background: color-mix(in srgb, var(--done) 18%, var(--page)); }
+/* The last commits can scroll out from under it. */
+section:has(> .pick-bar:not([hidden])) > .list > .canvas { min-height: calc(100% - 80px); margin-bottom: 80px; }
+section:has(> .pick-bar:not([hidden])) > .to-top { bottom: 80px; }
+.pick-bar[aria-busy="true"] button { opacity: .5; cursor: default; }
+.pick-bar > .icon-drawing { color: var(--waits-pull); }
+.pick-bar.is-ready > .icon-drawing { color: var(--waits-push); }
+.pick-words { display: flex; flex-direction: column; min-width: 0; max-width: 100%; }
+.pick-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-files { flex: 0 1 auto; display: flex; flex-wrap: wrap; gap: var(--space-1); max-height: 92px; overflow: auto; }
+.pick-files:empty { display: none; }
+.pick-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-color: var(--edge); background: var(--pill); }
+
 main { flex: 1; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
 section { flex: 1; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .list { flex: 1; overflow: auto; }
 .canvas { position: relative; min-height: 100%; }
 .canvas:has(.row)::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--graph-width); background: var(--gutter); }
-.canvas .row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: var(--space-2); height: var(--row); padding-right: var(--space-4); cursor: pointer; white-space: nowrap; }
+.canvas .row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: var(--space-2); height: var(--row); padding-right: var(--space-4); cursor: pointer; white-space: nowrap; contain: content; }
 .canvas .row.timeline { height: var(--row-tall); }
 .canvas .row:hover { background: var(--hover); }
 .canvas .row.selected, .canvas .row.base { background: var(--chosen); box-shadow: inset 0 0 0 1px var(--chosen-edge); }
@@ -123,6 +138,7 @@ section { flex: 1; position: relative; display: flex; flex-direction: column; mi
 .pill-name { overflow: hidden; text-overflow: ellipsis; }
 .pill[class*="lane-"] { background: color-mix(in srgb, var(--lane) 24%, transparent); }
 .pill.dashed { border: 1px dashed var(--grey-line); background: none; }
+.pill.conflict { flex-shrink: 0; border-color: var(--deleted); background: color-mix(in srgb, var(--deleted) 22%, transparent); }
 .pill.current { flex-shrink: .2; background: var(--own-fill); color: var(--own-ink); border-color: var(--own); font-weight: var(--bold); }
 .pill.lit { border-color: var(--lane); }
 .pill.own-remote { border-color: var(--own); background: none; }
@@ -170,6 +186,8 @@ aside > header { flex: none; }
 .file .folder { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; color: var(--quiet); font-size: var(--text-s); }
 .file[aria-current="true"] { background: var(--chosen); }
 .status { width: 14px; font-weight: var(--bold); }
+.conflicts { color: var(--deleted); font-weight: var(--bold); }
+.file-U .name { color: var(--deleted); font-weight: var(--bold); }
 .file-A .name, .file-A .folder { color: var(--added); }
 .file-D .name, .file-D .folder { color: var(--deleted); }
 .plus, .status-A { color: var(--added); }
@@ -215,13 +233,48 @@ aside > header { flex: none; }
 .compare-page ul { list-style: none; margin: 0; padding-left: 0; }
 .compare-page .files { flex: 1; min-height: 0; overflow: auto; }
 
-.drop-panel { position: fixed; z-index: 9; top: 60px; right: 16px; bottom: 16px; width: 300px; overflow: auto; padding: 12px; border: 1px solid var(--surface-edge); border-radius: var(--corner-l); background: var(--surface); box-shadow: var(--shadow); }
-.drop-panel strong { display: block; }
-.drop-panel p { margin: 4px 0 12px; }
-.drop-target { display: flex; align-items: center; gap: 8px; height: var(--drop-row); padding: 0 10px; margin-bottom: 4px; border-radius: var(--corner-s); border: 1px dashed var(--grey-line); }
+/* The tray for cherry-picks. It floats, so that no commit moves. */
+.tray { position: fixed; z-index: 9; top: 60px; right: 16px; bottom: 16px; width: 320px; max-width: calc(100% - 32px); display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--surface-edge); border-radius: var(--corner-l); background: var(--surface); box-shadow: var(--shadow); }
+.tray > * { flex: none; }
+.tray p, .tray ul { margin: 0; padding: 0; }
+.tray-head { display: flex; align-items: flex-start; gap: var(--space-2); }
+.tray-head strong { flex: 1; min-width: 0; padding-top: 5px; overflow-wrap: anywhere; }
+.tray-zone { display: grid; place-items: center; min-height: 96px; padding: var(--space-3); border: 2px dashed var(--grey-line); border-radius: var(--corner-l); text-align: center; line-height: 1.5; }
+.tray-zone > * { pointer-events: none; }
+.tray-commits { display: flex; flex-direction: column; gap: var(--space-1); max-height: 160px; overflow: auto; list-style: none; }
+.tray-commits li { flex: none; display: flex; align-items: center; gap: var(--space-2); height: 32px; padding-left: var(--space-2); border-radius: var(--corner-s); background: var(--pill); }
+.tray > .tray-branches { flex: 1; min-height: 0; overflow: auto; }
+.tray-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drop-target { display: flex; align-items: center; gap: 8px; height: var(--drop-row); padding: 0 10px; margin-bottom: 4px; border-radius: var(--corner-s); border: 1px dashed var(--grey-line); cursor: pointer; }
 .drop-target > * { pointer-events: none; }
-.drop-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.drop-target.has-it { border-color: transparent; opacity: .5; }
+.drop-target.has-it { border-color: transparent; opacity: .5; cursor: default; }
+.drop-target.active { border-style: solid; border-color: var(--focus); background: var(--drop); }
+.pick-question { width: min(800px, calc(100vw - 32px)); }
+.pick-question p { margin: var(--space-2) 0 0; }
+/* Where the commits come from, and where their copies go. */
+.copy-graph { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 160px minmax(0, 1fr); grid-auto-rows: var(--row-airy); max-height: 56vh; margin: var(--space-4) 0; padding: var(--space-1) 0; overflow: auto; }
+.copy-graph > div { display: flex; align-items: center; gap: var(--space-2); min-width: 0; white-space: nowrap; }
+.copy-from { grid-column: 1; justify-content: flex-end; }
+.copy-to { grid-column: 3; }
+.copy-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.copy-to:not(.quiet) .copy-text { font-weight: var(--bold); }
+.copy-branch { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-s); }
+.copy-lines { grid-column: 2; grid-row: 1 / -1; align-self: start; position: absolute; }
+.copy-lines path { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.from-line { stroke: var(--lane-0); }
+.to-line, .copy-way, .copy-head { stroke: var(--own); }
+.copy-lines .copy-way, .copy-lines .copy-head { stroke-width: 1.6; }
+.copy-way { stroke-dasharray: 1; animation: copy calc(var(--open) * 3) var(--ease) backwards; }
+@keyframes copy { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.from-dot { fill: var(--lane-0); }
+.to-dot { fill: var(--own); }
+.to-halo { fill: none; stroke: var(--own); stroke-width: 1.5; }
+.tip-dot { fill: var(--grey-line); }
+.dialog-buttons { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
+.follower { position: fixed; z-index: 12; top: 0; left: 0; max-width: 280px; padding: 4px 10px; border-radius: var(--corner-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; background: var(--own-fill); color: var(--own-ink); border: 1px solid var(--own); box-shadow: var(--shadow); }
+.canvas .row > .add { position: absolute; right: var(--space-4); min-height: 22px; border-color: transparent; background: var(--surface); box-shadow: 0 0 0 1px var(--surface-edge); font-size: var(--text-s); opacity: 0; }
+.canvas .row:hover > .add, .canvas .row.in-tray > .add { opacity: 1; }
+.canvas .row.in-tray > .add { background: var(--own-fill); color: var(--own-ink); }
 .drop-here { outline: 2px solid var(--focus); background: var(--drop); }
 .canvas .row.dragging { outline: 1px dashed var(--focus); outline-offset: -1px; }
 .drag-label { position: fixed; top: -100px; max-width: 320px; padding: 4px 10px; border-radius: var(--corner-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--badge); color: var(--badge-ink); }
@@ -255,13 +308,13 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; text-align: cent
 .tooltip-title kbd { margin-left: var(--space-2); font-weight: 400; }
 
 /* Opening and closing. Closing is the same movement in reverse, and display waits for its end. */
-.moves { transition: opacity var(--open), transform var(--open), display var(--open), overlay var(--open); transition-behavior: allow-discrete; }
+.moves { transition: opacity var(--open) var(--ease), transform var(--open) var(--ease), display var(--open), overlay var(--open); transition-behavior: allow-discrete; }
 .moves[hidden], dialog.moves:not([open]) { opacity: 0; transform: var(--from, none); pointer-events: none; transition-duration: var(--close); }
 @starting-style { .moves { opacity: 0; transform: var(--from, none); } }
 aside.moves { --from: translateY(100%); }
 .menu.moves { --from: translateY(-4px); }
 .menu.opens-up { --from: translateY(4px); }
-.drop-panel.moves { --from: translateX(24px); }
+.tray.moves { --from: translateX(24px); }
 .help.moves { --from: scale(.97); }
 .help::backdrop { background: var(--behind-help); opacity: 0; transition: opacity var(--close), display var(--close), overlay var(--close); transition-behavior: allow-discrete; }
 .help[open]::backdrop { opacity: 1; transition-duration: var(--open); }

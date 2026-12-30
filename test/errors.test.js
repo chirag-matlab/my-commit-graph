@@ -87,8 +87,7 @@ test('a branch that the remote does not have can be published', async (t) => {
   const { repo, g, remote } = start(t);
   g('checkout', '-qb', 'new');
   assert.match((await attempt(repo, 'pull')).title, /not connected/);
-  const { fix } = await attempt(repo, 'push', {}, 'Push');
-  assert.equal(await attempt(repo, fix.name, fix), null);
+  assert.equal(await attempt(repo, 'push', {}, 'Publish'), null);
   assert.equal(remote.g('rev-parse', 'new'), g('rev-parse', 'HEAD'));
   assert.equal(g('rev-parse', '--abbrev-ref', '@{upstream}'), 'origin/new');
 });

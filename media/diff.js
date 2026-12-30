@@ -23,13 +23,14 @@ export function colorCode(colors) {
   }
 }
 
-/** The changes of one file, with old and new line numbers. */
-export function renderDiff(file, { lines, isBinary, isCut }, openInTab) {
+/** The changes of one file, with old and new line numbers. solve: { label, tip, run } for a file with conflicts. */
+export function renderDiff(file, { lines, isBinary, isCut }, openInTab, solve) {
   const cut = file.path.lastIndexOf('/') + 1;
   const title = file.oldPath === file.path ? file.path : `${file.oldPath} → ${file.path}`;
   return [
     el('div', { class: 'diff-head' },
       el('h3', { tip: { title, onlyIfCut: true } }, file.path.slice(cut), el('span', { class: 'quiet' }, ` ${file.path.slice(0, cut)}`)),
+      solve && el('button', { class: 'main-button', tip: solve.tip, onclick: solve.run }, solve.label),
       el('button', { tip: buttonTip('openInTab'), onclick: openInTab }, 'Open in Tab')),
     lines.length
       ? el('div', { class: 'diff-text', tabindex: '0', role: 'region', 'aria-label': `Changes in ${file.path}` },

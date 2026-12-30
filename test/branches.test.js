@@ -55,3 +55,12 @@ test('each branch says if it waits for a pull or a push, or lost its remote bran
   });
   assert.ok(remote.every((branch) => waitsFor(branch) === null), 'remote branches wait for nothing');
 });
+
+test('without a remote, a branch does not say that it is not pushed', async (t) => {
+  const { repo, g } = makeRepo(t);
+  g('commit', '-q', '--allow-empty', '-m', 'one');
+  const look = async () => { const [branch] = (await getBranches(repo)).local; return [waitsFor(branch), describe(branch).includes('not pushed')]; };
+  assert.deepEqual(await look(), [null, false]);
+  g('remote', 'add', 'origin', repo);
+  assert.deepEqual(await look(), ['push', true]);
+});

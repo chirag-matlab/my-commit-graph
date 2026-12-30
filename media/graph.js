@@ -1,19 +1,22 @@
-import { el } from './dom.js';
+import { el, ago } from './dom.js';
 import { LOOKS, HEADING_HEIGHT, lineAt, renderRow, renderHeading, graphWidth, laneX, DOT_ROOM } from './rows.js';
 import { place, keepInSight } from './place.js';
 import { dayHeadings } from './days.js';
 import { copiesByCommit } from './labels.js';
 import { icon } from './icons.js';
 import { toolbar } from './toolbar.js';
+import { commitTray } from './tray.js';
+import { rangeBetween } from './range.js';
 import { buttonTip, menuTip } from './texts.js';
 import { startTooltips } from './tooltip.js';
 import { listenForKeys } from './keys.js';
-import { letCommitsBeDragged } from './drag.js';
 import { openMenu, menuItems } from './menu.js';
 import { renderDetails, renderPending } from './details.js';
 import { renderDiff, renderNoDiff, colorCode } from './diff.js';
 import { resizeHandle } from './resize.js';
 import { appear, show } from './motion.js';
+import { pickBar } from './pickBar.js';
+import { reuser, setChildren } from './reuse.js';
 
 const PAGE = 1000;
 const MAX_GRAPH_WIDTH = 260;
@@ -25,7 +28,7 @@ const PENDING_DELAY_MS = 120; // quick answers never show a loading state
 const MAX_CACHED_DETAILS = 300;
 const vscode = acquireVsCodeApi();
 const saved = { repo: null, filter: 'all', limit: PAGE, hideMerges: false, ...vscode.getState() };
-const view = { look: 'compact', rows: [], headings: null, place: place(null, 0, LOOKS.compact, 0), copies: {}, copyNames: {}, copiesBySha: new Map(), branches: [], indexBySha: new Map(), refsBySha: new Map(), stats: {}, head: {}, selected: null, base: null, matches: null };
+const view = { look: 'compact', rows: [], headings: null, place: place(null, 0, LOOKS.compact, 0), copies: {}, copyNames: {}, copiesBySha: new Map(), branches: [], recent: [], pick: null, indexBySha: new Map(), refsBySha: new Map(), stats: {}, head: {}, selected: null, base: null, matches: null };
 let hasMore = false;
 let request = 0;
 let loading = false;
@@ -48,10 +51,13 @@ let hasFork = false;    // the start of the shown branch is known
 let repoTotal = 1;
 const cachedDetails = new Map();
 const busy = new Set();
+const reuse = reuser();
 let frame;
 let midnight;
 let arrangedOn;       // the day the headings were made for
 let columnWidth = 0;   // the width of the graph column now
+let isScrolling = false;
+let hoverScrolls = false; // pointing at a commit also scrolls the graph sideways to its dot
 let litLine = null;    // the number of the grey line under the pointer
 
 const send = (type, data = {}) => vscode.postMessage({ type, ...data });
@@ -68,11 +74,13 @@ const tools = toolbar({
   repos: () => send('chooseRepos'),
   keys: () => openHelp(),
   look: toggleLook,
+  hover: () => { hoverScrolls = !hoverScrolls; send('hoverScrolls', { isOn: hoverScrolls }); tools.update({ hoverScrolls }); },
   git: (name) => runGit(name),
   search: () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, SEARCH_DELAY_MS); },
   step: (step) => stepMatch(step),
 });
 const { searchBox } = tools;
+const picking = pickBar({ act, open: (path) => { setBusy('openOnDisk', true); send('openOnDisk', { path }); } });
 const topButton = el('button', { class: 'to-top icon moves', hidden: true, tip: buttonTip('top'), onclick: () => { if (view.rows.length) select(view.rows[0].sha); } }, icon('up'), el('span', {}, 'Top'));
 const bar = el('div', { class: 'progress moves', role: 'progressbar', 'aria-label': 'Loading', hidden: true });
 const notice = el('div', { class: 'notice moves', role: 'status', hidden: true });
@@ -89,7 +97,7 @@ document.getElementById('app').append(
   bar,
   el('main', {},
     el('section', {},
-      list, graphScroll, topButton, notice),
+      list, graphScroll, picking.node, topButton, notice),
     details));
 
 /** The bar runs while anything the user asked for is still working. */
@@ -103,6 +111,7 @@ const TOOLBAR_ACTIONS = new Set(['fetch', 'pull', 'push']);
 function showDone({ request: finishedRequest, name, message }) {
   setBusy(finishedRequest, false);
   if (TOOLBAR_ACTIONS.has(name)) tools.setGitBusy(name, false);
+  if (finishedRequest === 'action') picking.setBusy(false);
   if (message) say(message, 'done');
 }
 
@@ -195,6 +204,7 @@ function reset() {
   cachedDetails.clear();
   Object.assign(view, { selected: null, base: null, matches: null, stats: {} });
   searchBox.value = '';
+  tray.clear();
   tools.setMatches('', false);
   show(details, false);
   closeFile();
@@ -202,29 +212,38 @@ function reset() {
   graphScroll.scrollLeft = 0;
 }
 
-function showGraph({ graph, repo, repos, repoCount, filesAs: remembered, look, select: wanted }) {
+function showGraph({ graph, pick, recent, repo, repos, repoCount, filesAs: remembered, look, hoverScrolls: scrolls, select: wanted }) {
   jumpTo = wanted ?? jumpTo;
   filesAs = remembered;
+  hoverScrolls = scrolls;
+  picking.set(pick);
   const { filter } = graph;
   loaded();
   if (saved.repo && repo !== saved.repo) reset();
   hasMore = graph.hasMore;
   save({ repo, filter });
   view.rows = graph.rows;
+  view.pick = pick;
+  if (pick && view.rows[0]?.sha === 'WIP') view.rows[0].conflicts = pick.left.length; // a file that is fixed but not staged is no conflict any more
   view.head = graph.head;
-  view.branches = graph.refs.filter((ref) => ref.kind === 'branch');
+  // A commit can be dropped on a local branch, and on a remote one that has no local branch yet.
+  const local = new Set(graph.refs.filter((ref) => ref.kind === 'branch').map((ref) => ref.name));
+  const takesCommits = (ref) => ref.kind === 'branch' || (ref.kind === 'remote' && !local.has(ref.name.slice(ref.name.indexOf('/') + 1)));
+  view.branches = graph.refs.filter(takesCommits);
+  view.recent = recent;
+  view.hasRemote = graph.refs.some((ref) => ref.kind === 'remote');
   view.indexBySha = new Map(graph.rows.map((row, i) => [row.sha, i]));
   view.look = look;
   view.copies = graph.copies;
   view.copyNames = graph.copyNames;
   const copiesBefore = view.copiesBySha.get(view.selected)?.length;
   view.copiesBySha = copiesByCommit(graph.copies, graph.copyNames);
-  view.refsBySha = Map.groupBy(graph.refs.map((ref) => ({ ...ref, isCopy: ref.sha in view.copies })), (ref) => shownSha(ref.sha));
+  view.refsBySha = Map.groupBy(graph.refs.map((ref) => ({ ...ref, isCopy: ref.sha in view.copies, takesCommits: takesCommits(ref) })), (ref) => shownSha(ref.sha));
   if (view.base && !view.indexBySha.has(view.base)) view.base = null;
 
   hasFork = Boolean(graph.fork);
   repoTotal = repoCount;
-  tools.update({ repos, repo, repoCount, refs: graph.refs, head: graph.head, filter, hasFork, hideMerges: saved.hideMerges, look });
+  tools.update({ repos, repo, repoCount, refs: graph.refs, head: graph.head, filter, hasFork, hideMerges: saved.hideMerges, look, hoverScrolls });
   if (explainNoStart && !graph.fork) say('No start point found for this branch, so its full history is shown.');
   explainNoStart = false;
 
@@ -242,8 +261,13 @@ function showGraph({ graph, repo, repos, repoCount, filesAs: remembered, look, s
 /** The column fits the rows around the screen. Every row draws its own part, so one scrollbar under the list moves them all. */
 function sizeGraph(rows) {
   const width = graphWidth(rows);
-  columnWidth = Math.min(width, MAX_GRAPH_WIDTH);
-  document.body.style.setProperty('--graph-width', `${columnWidth}px`);
+  const fits = Math.min(width, MAX_GRAPH_WIDTH);
+  // It only gets narrower when the scrolling stops, so the messages do not move left and right on the way.
+  const next = isScrolling ? Math.max(columnWidth, fits) : fits;
+  if (next !== columnWidth) {
+    columnWidth = next;
+    list.parentElement.style.setProperty('--graph-width', `${columnWidth}px`);
+  }
   graphScrollSize.style.width = `${width}px`;
   graphScroll.style.visibility = width > MAX_GRAPH_WIDTH ? '' : 'hidden'; // it keeps its place, so the list never changes height while it scrolls
   moveGraph();
@@ -308,10 +332,12 @@ function draw({ onlyIfMoved = false } = {}) {
     drawnRange = range;
     const shown = view.rows.slice(first, last);
     sizeGraph(shown);
-    canvas.replaceChildren(...shown.flatMap((row, i) => {
-      const heading = view.headings?.[first + i];
-      return heading ? [renderHeading(heading, first + i, view), renderRow(row, first + i, view)] : [renderRow(row, first + i, view)];
-    }));
+    setChildren(canvas, reuse(shown.flatMap((row, i) => {
+      const index = first + i;
+      const heading = view.headings?.[index];
+      return [...(heading ? [{ id: `day-${index}`, from: [heading, view.place], make: () => renderHeading(heading, index, view) }] : []),
+        { id: index, from: whatRowShows(row), make: () => renderRow(row, index, view, tray.has(row.sha)) }];
+    })));
     lightLine();
     const active = view.indexBySha.get(view.selected);
     if (active >= first && active < last) list.setAttribute('aria-activedescendant', `row-${active}`);
@@ -326,6 +352,12 @@ function draw({ onlyIfMoved = false } = {}) {
     if (last >= view.rows.length) loadMore();
   });
 }
+
+/** Everything renderRow reads that can change while the row stays. The place changes with every load and look. */
+const whatRowShows = (row) => [
+  row, view.place, row.sha === view.selected, row.sha === view.base, Boolean(view.matches && !view.matches.has(row.sha)),
+  view.look === 'timeline' ? view.stats[row.sha] : null, row.time ? ago(row.time) : '', tray.has(row.sha),
+];
 
 /** The line of the chosen commit and the grey line under the pointer get a color, to follow them among the others. */
 function lightLine() {
@@ -439,7 +471,20 @@ function closeDetails() {
   draw();
 }
 
-function showDetails(data) {
+/** Why a file of the uncommitted changes needs work: 'marked' or 'choose' (see src/unfinished.js), or null. */
+const conflictOf = (file) => (view.pick ? view.pick.left.find(({ path }) => path === file.path)?.state : file.isConflict && 'marked') || null;
+
+/** The button that solves the conflict of a file. */
+function solveConflict({ conflict, path }) {
+  if (!conflict) return null;
+  if (conflict === 'choose') return { label: 'Choose What to Keep…', tip: buttonTip('chooseVersion'), run: () => act('chooseVersion', { sha: view.pick.sha, path }) };
+  return { label: 'Fix in Editor', tip: buttonTip('fixConflict'), run: () => { setBusy('openOnDisk', true); send('openOnDisk', { path }); } };
+}
+
+function showDetails(answer) {
+  // The files that need work come first.
+  const data = answer.sha !== 'WIP' ? answer
+    : { ...answer, files: answer.files.map((file) => ({ ...file, conflict: conflictOf(file) })).sort((a, b) => Boolean(b.conflict) - Boolean(a.conflict)) };
   if (data.sha !== 'WIP' && !data.compared) {
     cachedDetails.set(data.sha, data); // a commit never changes
     if (cachedDetails.size > MAX_CACHED_DETAILS) cachedDetails.delete(cachedDetails.keys().next().value);
@@ -461,6 +506,7 @@ function showDetails(data) {
     },
     openFile: showFile,
     fileMenu: (from, file, event) => openMenu({ x: event.clientX, y: event.clientY }, [
+      ...[solveConflict(file)].filter(Boolean),
       { label: 'Open Changes in Editor Tab', tip: menuTip('openChanges', 'Open Changes in Editor Tab'), run: () => openInTab(from, file) },
       { label: 'Open File in Editor Tab', tip: menuTip('openFile', 'Open File in Editor Tab'), run: () => { setBusy('openOnDisk', true); send('openOnDisk', { path: file.path }); } },
     ], event.currentTarget),
@@ -512,7 +558,7 @@ function showDiff({ request: answered, file, diff }) {
   const isSameFile = diffPane.dataset.file === `${openedFile.key} ${file.path}`;
   const before = isSameFile && diffPane.querySelector('.diff-text');
   const [top, left] = before ? [before.scrollTop, before.scrollLeft] : [0, 0];
-  diffPane.replaceChildren(...renderDiff(file, diff, () => openInTab(from, file)));
+  diffPane.replaceChildren(...renderDiff(file, diff, () => openInTab(from, file), solveConflict(file)));
   diffPane.dataset.file = `${openedFile.key} ${file.path}`;
   diffPane.querySelector('.diff-text')?.scrollTo(left, top);
   if (!isSameFile) appear(...diffPane.children);
@@ -553,7 +599,13 @@ function stepMatch(step) {
 const rowAt = (event) => view.rows[event.target.closest('.row')?.dataset.index];
 
 function showMenu(row, x, y) {
-  openMenu({ x, y }, menuItems(row, view.refsBySha.get(row.sha) ?? [], act, copy), list);
+  openMenu({ x, y }, menuItems(row, view.refsBySha.get(row.sha) ?? [], act, copy, { canDelete: canDelete(row), pick: view.pick, addToTray: () => tray.add(row) }), list);
+}
+
+/** Only a plain commit of the branch you are on. Git checks it again, with the commits that are not loaded. */
+function canDelete(row) {
+  if (!view.head.branch || row.isMerge || row.stash || row.parents.length !== 1) return false;
+  return commitsAfter(row.sha).has(shownSha(view.head.sha));
 }
 
 /** The commit and every loaded commit built on it. Rows list children before parents. */
@@ -565,18 +617,25 @@ function commitsAfter(sha) {
   return found;
 }
 
-letCommitsBeDragged(list, {
+const tray = commitTray(list, {
   rowAt,
-  // The current branch first, then the ones with the newest work, then the ones that already have the commit.
-  branches: (row) => {
-    const newer = commitsAfter(row.sha);
-    const place = (ref) => (ref.current ? -1 : view.indexBySha.get(shownSha(ref.sha)) ?? Infinity);
-    return view.branches.map((ref) => ({ ...ref, hasIt: newer.has(shownSha(ref.sha)) }))
+  // The current branch first, then the ones you picked onto lately, then the newest work, then the ones that already have the commit.
+  branches: (rows) => {
+    const newer = rows.map((row) => commitsAfter(row.sha));
+    const recent = new Map(view.recent.map((full, i) => [full, i - view.recent.length]));
+    const place = (ref) => (ref.current ? -Infinity : recent.get(ref.full) ?? view.indexBySha.get(shownSha(ref.sha)) ?? Infinity);
+    return view.branches.map((ref) => ({ ...ref, hasIt: newer.every((found) => found.has(shownSha(ref.sha))), isRecent: recent.has(ref.full) }))
       .sort((a, b) => a.hasIt - b.hasIt || (place(a) === place(b) ? 0 : place(a) - place(b)));
   },
-  drop: (sha, ref) => act('pickOnto', { sha, ref }),
+  pick: (shas, ref) => act('pickOnto', { shas, ref, isConfirmed: true }),
+  newestFirst: (rows) => [...rows].sort((a, b) => view.indexBySha.get(a.sha) - view.indexBySha.get(b.sha)),
+  isIn: (row, ref) => commitsAfter(row.sha).has(shownSha(ref.sha)),
+  tipOf: (ref) => view.rows[view.indexBySha.get(shownSha(ref.sha))]?.subject,
+  hasRemote: () => view.hasRemote,
+  changed: () => draw(),
 });
-list.addEventListener('scroll', () => draw({ onlyIfMoved: true }));
+list.addEventListener('scroll', () => { isScrolling = true; draw({ onlyIfMoved: true }); });
+list.addEventListener('scrollend', () => { isScrolling = false; draw(); });
 graphScroll.addEventListener('scroll', moveGraph);
 list.addEventListener('wheel', ({ deltaX, deltaY }) => {
   if (Math.abs(deltaX) > Math.abs(deltaY)) graphScroll.scrollBy({ left: deltaX, behavior: 'instant' });
@@ -584,7 +643,7 @@ list.addEventListener('wheel', ({ deltaX, deltaY }) => {
 let pointedRow = null;
 function pointAtLine(event) {
   const row = event && rowAt(event);
-  if (row && row !== pointedRow) showDot(row);
+  if (hoverScrolls && row && row !== pointedRow) showDot(row);
   pointedRow = row;
   const box = row && event.target.closest('.row').getBoundingClientRect();
   const x = row && event.clientX - box.left;
@@ -601,6 +660,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) draw
 list.addEventListener('click', (event) => {
   const row = rowAt(event);
   if (!row) return;
+  if (event.shiftKey) return addRange(row);
+  if (event.target.closest('.add')) return tray.toggle(row);
   const canCompare = view.selected && view.selected !== 'WIP' && row.sha !== 'WIP' && row.sha !== view.selected;
   if ((event.metaKey || event.ctrlKey) && canCompare) {
     // Compare from the older commit (lower in the list) to the newer one.
@@ -636,6 +697,20 @@ addEventListener('keydown', (event) => {
   else if (event.key === 'Escape' && !details.hidden && !event.target.closest('dialog')) closeDetails();
 });
 
+/** From the commit added last, or else the chosen one, up to this one. */
+function addRange(row) {
+  const from = view.indexBySha.get((tray.last() ?? {}).sha) ?? view.indexBySha.get(view.selected);
+  const to = view.indexBySha.get(row.sha);
+  const rows = rangeBetween(view.rows, from ?? to, to);
+  if (rows.length) tray.add(...rows);
+}
+list.addEventListener('mousedown', (event) => { if (event.shiftKey) event.preventDefault(); }); // or the browser selects the text in between
+
+function pickChosen() {
+  const row = view.rows[view.indexBySha.get(view.selected)];
+  if (row && row.sha !== 'WIP' && !row.stash) tray.add(row);
+}
+
 const { openHelp } = listenForKeys([
   { key: 'm', label: 'My branch commits on or off', run: toggleMine },
   { key: 'h', label: 'Hide merges on or off (one branch only)', run: toggleMerges },
@@ -648,6 +723,7 @@ const { openHelp } = listenForKeys([
   { key: 'r', label: 'Choose repositories', run: () => { if (repoTotal > 1) send('chooseRepos'); } },
   { key: 'f', label: 'Fetch', run: () => tools.node.querySelector('.fetch').click() },
   { key: 'l', label: 'Files as list or tree', run: () => details.querySelector('.view-as')?.click() },
+  { key: 'p', label: 'Put the chosen commit in the tray, to cherry-pick it', run: pickChosen },
   { key: 'c', label: 'Copy the commit ID', run: () => { if (view.selected && view.selected !== 'WIP') copy(view.selected); } },
 ]);
 

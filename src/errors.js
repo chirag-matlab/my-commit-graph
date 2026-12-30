@@ -24,11 +24,11 @@ const CASES = [
   [/Not possible to fast-forward|divergent branches|can't be fast-forwarded/, () => ({
     title: 'Your branch and the remote both have new commits', text: `${STAYED} Merge the remote commits into your branch to continue.`, fix: { label: 'Merge Remote Commits…', name: 'pull', merge: true },
   })],
-  [/\[rejected\].*\((?:non-fast-forward|fetch first)\)/, () => ({
-    title: 'The remote has commits that you do not have yet', text: 'Nothing was pushed. Pull first, then push again.', fix: { label: 'Pull', name: 'pull' },
+  [/couldn't find remote ref/, () => ({ title: 'This branch is not on the remote any more', text: 'Fetch all branches to update the list.', fix: { label: 'Fetch All', name: 'fetch' } })],
+  [/\[rejected\].*\((?:non-fast-forward|fetch first)\)/, (asked) => ({
+    title: 'The remote has commits that you do not have yet', text: 'Nothing was pushed. Pull first, then push again.', fix: asked.name === 'pushBranch' ? { label: 'Pull', name: 'pullBranch', ref: asked.ref } : { label: 'Pull', name: 'pull' },
   })],
   [/\[remote rejected\]|protected branch|GH0\d\d/, () => ({ title: 'The remote refused your push', text: 'The branch may be protected. Push to another branch and open a pull request, or ask the owner.' })],
-  [/has no upstream branch/, () => ({ title: 'This branch is not on the remote yet', text: 'Nothing was pushed.', fix: { label: 'Publish Branch', name: 'push', publish: true } })],
   [/no tracking information/, () => ({ title: 'This branch is not connected to a remote branch', text: 'There is nothing to pull. Push the branch first to publish it.' })],
   [/Authentication failed|could not read (?:Username|Password)|Permission denied \(|returned error: 40[13]|Repository not found|Permission to .* denied/, () => ({
     title: 'The remote did not let you in', text: 'Check that you are signed in to Git with the right account, and that it has access.',
@@ -47,7 +47,7 @@ const withoutPasswords = (text) => text.replace(/(\w:\/\/)[^/\s@]+@/g, '$1');
 
 /** An error in plain words: { title, text, files, code, fix, raw }. fix is a button: its label, and the action it runs. */
 function explain(error, asked = {}) {
-  if (!error.isGit) return { title: error.message, text: error.text, fix: error.fix, files: [] };
+  if (!error.isGit) return { title: error.message, text: error.text, fix: error.fix, files: error.files ?? [] };
   const raw = withoutPasswords(error.message);
   const files = [...raw.matchAll(/^\t(\S.*)$/gm)].map(([, file]) => file);
   for (const [pattern, words] of CASES) {

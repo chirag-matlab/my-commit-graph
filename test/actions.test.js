@@ -1,6 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const Module = require('node:module');
 const { makeRepo } = require('./helpers');
 
@@ -135,4 +137,63 @@ test('your commits reach the remote, its commits reach you, and a remote branch 
   await act('checkoutRef', { ref: 'refs/remotes/origin/topic' });
   assert.equal(g('rev-parse', '--abbrev-ref', 'topic@{upstream}'), 'origin/topic');
   await assert.rejects(runAction(repo, 'constructor', {}), /Unknown action/);
+});
+
+test('Push publishes a new branch after you say yes, and says so when there is no remote', async (t) => {
+  const { g, act } = start(t);
+  await assert.rejects(act('push', {}, 'Publish'), /no remote, so there is nowhere to push/);
+  const [bare, fork] = [makeRepo(t), makeRepo(t)];
+  for (const other of [bare, fork]) other.g('config', 'core.bare', 'true');
+  g('remote', 'add', 'origin', bare.repo); g('remote', 'add', 'fork', fork.repo);
+  await act('push');
+  assert.equal(bare.g('branch', '--list'), '', 'after Cancel');
+  assert.equal(await act('push', {}, 'Publish'), 'Published main.');
+  assert.equal(bare.g('rev-parse', 'main'), g('rev-parse', 'main'));
+  assert.equal(g('rev-parse', '--abbrev-ref', 'main@{upstream}'), 'origin/main');
+  g('checkout', '-q', 'topic'); g('config', 'remote.pushDefault', 'fork');
+  await act('push', {}, 'Publish');
+  assert.deepEqual([fork.g('rev-parse', 'topic'), bare.g('branch', '--list', 'topic')], [g('rev-parse', 'topic'), '']);
+});
+
+test('commits from the tray are added without a second question, and only with real ids', async (t) => {
+  const { g, write, act, topic, base } = start(t);
+  g('checkout', '-q', 'topic'); write('b.txt', 'b\n'); g('add', '.'); g('commit', '-qm', 'more');
+  g('branch', 'release', base);
+  await act('pickOnto', { shas: [topic, g('rev-parse', 'HEAD')], ref: 'refs/heads/release', isConfirmed: true });
+  assert.deepEqual(g('log', '--format=%s', 'release').split('\n'), ['more', 'topic change', 'base']);
+  await assert.rejects(act('pickOnto', { shas: ['--abort'], ref: 'refs/heads/release', isConfirmed: true }), /Invalid commit id/);
+});
+
+test('another branch can be fetched, pulled and pushed while you stay on yours', async (t) => {
+  const { g, write, act } = start(t);
+  const [bare, theirs] = [makeRepo(t), makeRepo(t)];
+  bare.g('config', 'core.bare', 'true');
+  g('remote', 'add', 'origin', bare.repo); g('push', '-qu', 'origin', 'main', 'topic');
+  theirs.g('remote', 'add', 'origin', bare.repo); theirs.g('fetch', '-q'); theirs.g('checkout', '-q', 'topic');
+  const change = (name) => { theirs.write(name, name); theirs.g('add', '.'); theirs.g('commit', '-qm', name); theirs.g('push', '-q', 'origin', 'topic'); return theirs.g('rev-parse', 'HEAD'); };
+  const first = change('one');
+  const topic = { ref: 'refs/heads/topic' };
+  write('a.txt', 'not committed\n');
+  assert.equal(await act('fetchBranch', topic), 'Fetched topic. 1 commit to pull.');
+  assert.match(await act('pullBranch', topic), /Pulled 1 commit into topic/);
+  assert.deepEqual([g('rev-parse', 'topic'), g('branch', '--show-current'), g('status', '--porcelain')], [first, 'main', 'M a.txt']);
+  assert.match(await act('pullBranch', topic), /already up to date/);
+  assert.equal(await act('fetchBranch', { ref: 'refs/remotes/origin/topic' }), 'Fetched origin/topic.');
+  const extra = `${bare.repo}-extra`;
+  t.after(() => fs.rmSync(extra, { recursive: true, force: true }));
+  g('worktree', 'add', '-q', extra, 'topic'); const second = change('two');
+  await act('pullBranch', topic);
+  assert.deepEqual([g('rev-parse', 'topic'), fs.existsSync(path.join(extra, 'two'))], [second, true]);
+  g('worktree', 'remove', extra);
+  g('stash', '-q'); g('checkout', '-q', 'topic'); write('mine', 'm'); g('add', '.'); g('commit', '-qm', 'mine'); g('checkout', '-q', 'main');
+  await act('pushBranch', topic);
+  assert.equal(bare.g('rev-parse', 'topic'), second, 'after Cancel');
+  assert.equal(await act('pushBranch', topic, 'Push'), 'Pushed 1 commit of topic.');
+  assert.equal(bare.g('rev-parse', 'topic'), g('rev-parse', 'topic'));
+  theirs.g('pull', '-q', '--ff-only', 'origin', 'topic'); change('three'); g('checkout', '-q', 'topic'); write('four', '4'); g('add', '.'); g('commit', '-qm', 'four'); g('checkout', '-q', 'main');
+  const before = g('rev-parse', 'topic');
+  await assert.rejects(act('pullBranch', topic), /both have new commits/);
+  assert.equal(g('rev-parse', 'topic'), before);
+  g('branch', 'fresh');
+  assert.equal(await act('pushBranch', { ref: 'refs/heads/fresh' }, 'Publish'), 'Published fresh.');
 });

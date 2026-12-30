@@ -4,7 +4,7 @@ const path = require('node:path');
 const vscode = require('vscode');
 const { runAction } = require('./actions');
 const { explain, inOneLine } = require('./errors');
-const { GraphPanel, openDiff, contentProvider, VIEW_TYPE, FILE_SCHEME } = require('./panel');
+const { GraphPanel, openDiff, openOnDisk, contentProvider, VIEW_TYPE, FILE_SCHEME } = require('./panel');
 const { RepoStore } = require('./store');
 const { Sidebar, RepoList, stateColors, SECTION_NAMES } = require('./tree');
 const { FolderComparisonView } = require('./folderComparison');
@@ -99,8 +99,10 @@ function activate(context) {
       if (!change) throw new Error('That commit did not change this file.');
       return openDiff(repo, { base: details.base, sha, file: change });
     }),
+    command('openConflict', ({ repo, target }) => openOnDisk(repo, target.path)),
+    vscode.workspace.onDidSaveTextDocument(() => { if (sidebar.picks.size) sidebar.changes.fire(); }), // a fixed file is only saved, and Git does not notice that
     command('open', () => GraphPanel.show(context, store)),
-    command('showBranch', (node) => GraphPanel.show(context, store, node.command ? node.command[1] : node)),
+    command('showBranch', (node) => GraphPanel.show(context, store, node.graph ?? node)),
     command('showCommit', (node) => GraphPanel.show(context, store, { repo: store.repo, filter: 'all', sha: node.target.sha })),
     command('openFile', ({ repo, ...change }) => openDiff(repo, change)),
     ...['changeBase', 'compareWithCurrent', 'compareWithBranch', 'closeComparison', 'compareItem', 'changeFolderBranch', 'closeFolderComparison', 'openAllDifferences', 'openDifference'].map((name) =>
@@ -121,7 +123,7 @@ function activate(context) {
       if (choice) await openRepo(choice.root);
     }),
     command('copy', ({ text }) => vscode.env.clipboard.writeText(text)),
-    ...['checkoutRef', 'checkoutCommit', 'merge', 'deleteBranch', 'createBranch', 'createTag', 'cherryPick', 'pickOnto', 'pickOntoBranch', 'revert', 'stashSave', 'stashApply', 'stashDrop', 'fetch', 'pull', 'push'].map(action),
+    ...['checkoutRef', 'checkoutCommit', 'merge', 'deleteBranch', 'createBranch', 'createTag', 'cherryPick', 'pickOnto', 'pickOntoBranch', 'finishPick', 'skipPick', 'cancelPick', 'chooseVersion', 'revert', 'stashSave', 'stashApply', 'stashDrop', 'fetch', 'pull', 'push', 'fetchBranch', 'pullBranch', 'pushBranch'].map(action),
     vscode.workspace.registerTextDocumentContentProvider(FILE_SCHEME, contentProvider),
     vscode.window.registerWebviewPanelSerializer(VIEW_TYPE, {
       async deserializeWebviewPanel(panel) {
