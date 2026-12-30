@@ -6,7 +6,7 @@
   --text: var(--vscode-font-size, 13px); --text-s: .92em; --text-l: 1.1em; --text-avatar: 9px; --text-avatar-l: 11px;
   --bold: 600;
   --font: var(--vscode-font-family, sans-serif); --mono: var(--vscode-editor-font-family, monospace); --code: var(--vscode-editor-font-size, 12px);
-  --open: 180ms; --close: 120ms; --ease: cubic-bezier(.2, 0, 0, 1); --glide: 320ms; --busy: .8s; --slide: 1.2s; --slide-wait: .12s;
+  --open: 180ms; --close: 120ms; --ease: cubic-bezier(.2, 0, 0, 1); --glide: 320ms; --travel: 640ms; --trip: 960ms; --busy: .8s; --slide: 1.2s; --slide-wait: .12s;
 
   --page: var(--vscode-editor-background);
   --ink: var(--vscode-foreground);
@@ -82,4 +82,4 @@ body.vscode-high-contrast, body.vscode-high-contrast-light {
 body.vscode-high-contrast-light { --waits-pull: #8a4b00; --waits-push: #2f6d2b; }
 
 /* The editor sets this from its "Reduce Motion" setting, which follows the computer's setting unless the user changed it. */
-body.vscode-reduce-motion { --open: 0s; --close: 0s; --glide: 0s; }
+body.vscode-reduce-motion { --open: 0s; --close: 0s; --glide: 0s; --travel: 0s; --trip: 0s; }

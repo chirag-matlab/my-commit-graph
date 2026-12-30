@@ -80,7 +80,7 @@ export const toggleMenu = (button, items) => (open?.beside === button ? closeMen
 /** One Git action, with the explanation of what it does. */
 const action = (act, name, label, target) => ({ label, tip: menuTip(name, label.replace('…', '')), run: () => act(name, target) });
 
-export function menuItems(row, refs, act, copy, { canDelete, pick, addToTray }) {
+export function menuItems(row, refs, act, copy, { canDelete, canPull, pick, addToTray }) {
   if (row.sha === 'WIP' && pick) return pickItems(pick, act); // Git cannot stash until it is finished
   if (row.sha === 'WIP') return [action(act, 'stashSave', 'Stash All Changes…')];
   const { sha } = row;
@@ -95,6 +95,7 @@ export function menuItems(row, refs, act, copy, { canDelete, pick, addToTray }) 
     ...(ref.kind === 'branch' ? [action(act, 'deleteBranch', `Delete ${ref.name}…`, { ref: ref.full })] : []),
   ]);
   return [
+    ...(canPull ? [action(act, 'pullTo', 'Pull Up to Here', { sha }), '-'] : []),
     ...perRef, ...(perRef.length ? ['-'] : []),
     action(act, 'checkoutCommit', 'Check Out Commit…', { sha }),
     action(act, 'createBranch', 'New Branch Here…', { sha }),

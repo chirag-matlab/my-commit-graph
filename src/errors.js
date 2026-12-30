@@ -3,7 +3,8 @@
 const SOURCE_CONTROL = { label: 'Open Source Control', name: 'openSourceControl' };
 const STAYED = 'Nothing was changed.';
 const SWITCH = { what: 'Switching', text: 'Stash your changes, switch, and get them back in one step.', label: 'Stash, Switch and Restore' };
-const RETRY = { pull: { what: 'Pulling', text: 'Stash your changes, pull, and get them back in one step.', label: 'Stash, Pull and Restore' }, checkoutRef: SWITCH, checkoutCommit: SWITCH };
+const PULL = { what: 'Pulling', text: 'Stash your changes, pull, and get them back in one step.', label: 'Stash, Pull and Restore' };
+const RETRY = { pull: PULL, pullTo: PULL, checkoutRef: SWITCH, checkoutCommit: SWITCH };
 
 /** Do the same again with the changes put aside. Other actions can only put them aside first. */
 const setAside = ({ name, ref, sha }) => (RETRY[name] ? { label: RETRY[name].label, name, ref, sha, keepWork: true } : { label: 'Stash Changes', name: 'stashSave' });

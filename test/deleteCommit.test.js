@@ -49,7 +49,7 @@ test('a commit is deleted only after you say yes, and uncommitted work stays', a
   assert.equal(g('rev-parse', 'HEAD'), two);
   assert.match(asked.message, /Delete "one" from topic/);
   assert.match(asked.detail, /newer commit stays, but gets a new ID/);
-  assert.deepEqual(asked.buttons, ['Delete Commit']);
+  assert.deepEqual(asked.buttons, ['Delete Commit', 'Delete, Keep Changes']);
   write('a.txt', 'not committed\n'); write('new.txt', 'n\n');
   await act('deleteCommit', { sha: one }, 'Delete Commit');
   assert.deepEqual(log(), ['two', 'base']);
@@ -101,7 +101,7 @@ test('a commit that is on the remote comes with a warning and a safer choice', a
   g('remote', 'add', 'origin', bare.repo); g('push', '-q', 'origin', 'topic');
   await act('deleteCommit', { sha: one }, 'Revert Instead');
   assert.match(asked.detail, /already on the remote \(origin\/topic\)/);
-  assert.deepEqual(asked.buttons, ['Delete Commit', 'Revert Instead']);
+  assert.deepEqual(asked.buttons, ['Delete Commit', 'Delete, Keep Changes', 'Revert Instead']);
   assert.equal(log()[0], 'Revert "one"');
   assert.equal(g('rev-parse', 'HEAD~1'), two);
 });
@@ -169,4 +169,30 @@ test('of a file that is not text, you choose one version', async (t) => {
   assert.equal(g('show', ':a.txt'), 'topic');
   await act('finishPick', { sha });
   assert.equal(g('show', 'HEAD:a.txt'), 'topic');
+});
+
+test('a deleted commit can leave its changes as uncommitted work, and Undo puts it back', async (t) => {
+  const { repo, g, write, commit, act, one, log } = start(t);
+  const three = commit('a.txt', 'three\n', 'three');
+  write('one.txt', 'mine\n'); write('new.txt', 'n\n'); g('add', 'new.txt');
+  const files = () => ['a.txt', 'one.txt', 'two.txt', 'new.txt'].map((file) => fs.readFileSync(path.join(repo, file), 'utf8'));
+  const before = files();
+  await act('deleteCommit', { sha: one }, 'Delete, Keep Changes');
+  assert.deepEqual(log(), ['three', 'two', 'base'], 'one from the middle');
+  assert.deepEqual(files(), before, 'no file changed');
+  assert.deepEqual(g('status', '--porcelain').split('\n'), ['A  new.txt', 'AM one.txt']);
+  assert.equal(g('worktree', 'list').split('\n').length, 1);
+  g('reset', '-q', '--soft', three);
+  await act('deleteCommit', { sha: three }, 'Delete, Keep Changes', 'Undo');
+  await until(() => shown.some((message) => message.startsWith('Undone')));
+  assert.equal(g('rev-parse', 'HEAD'), three);
+  assert.deepEqual(files(), before);
+});
+
+test('keeping the changes also stops when newer commits need the commit', async (t) => {
+  const { g, commit, act } = start(t);
+  const line = commit('a.txt', 'changed\n', 'change');
+  const tip = commit('a.txt', 'changed again\n', 'change again');
+  await assert.rejects(act('deleteCommit', { sha: line }, 'Delete, Keep Changes'), /Newer commits build on this one/);
+  assert.deepEqual([g('rev-parse', 'HEAD'), g('status', '--porcelain'), g('worktree', 'list').split('\n').length], [tip, '', 1]);
 });

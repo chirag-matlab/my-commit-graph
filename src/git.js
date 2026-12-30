@@ -4,7 +4,7 @@ const path = require('node:path');
 const { layout } = require('./lanes');
 const { findCopies } = require('./copies');
 const { nameCommits } = require('./names');
-const { markOwn, markAll } = require('./own');
+const { markOwn, markWaiting, markAll } = require('./own');
 const { parseDiff } = require('./diff');
 
 const WIP = 'WIP';
@@ -214,6 +214,23 @@ function ownLine({ filter, head, refs, first, copies, start: { ownStart, isEmpty
   return { from: shownOf(first ?? head.sha), until: isEmpty ? null : shownOf(ownStart), only: isEmpty ? shownOf(head.sha) : null };
 }
 
+/**
+ * Commits on the remote copy of your branch that are not in it yet: { from, mine }, or null when there are none.
+ * isNext: they simply follow your newest commit, so a pull only moves your branch forward.
+ */
+function findWaiting(commits, refs, head) {
+  const current = refs.find((ref) => ref.current);
+  const from = current?.upstream && refs.find((ref) => ref.full === current.upstream)?.sha;
+  if (!from) return null;
+  const mine = new Set([head.sha]);
+  for (const { sha, parents } of commits) if (mine.has(sha)) parents.forEach((parent) => mine.add(parent)); // children come first
+  if (mine.has(from)) return null;
+  const bySha = new Map(commits.map((commit) => [commit.sha, commit]));
+  let at = from;
+  while (bySha.has(at) && !mine.has(at)) at = bySha.get(at).parents[0];
+  return { from, mine, isNext: at === head.sha };
+}
+
 async function loadGraph(repo, { filter: wanted = 'all', limit = 1000, hideMerges = false } = {}) {
   const status = getWorkingFiles(repo); // the slowest one, and the history does not need it
   status.catch(() => {}); // it is awaited below, which another error can prevent
@@ -263,13 +280,17 @@ async function loadGraph(repo, { filter: wanted = 'all', limit = 1000, hideMerge
   const named = new Set([head.sha, ...refs.map((ref) => ref.sha)]);
   const copies = fork ? new Map() : findCopies(commits, [first, main].filter(Boolean), named);
   const shown = commits.filter((commit) => !copies.has(commit.sha));
-  const lines = layout(shown, fork ? undefined : first ?? main);
+  const waiting = filter === 'all' ? findWaiting(shown, refs, head) : null;
+  // They go straight above your newest commit, unless your uncommitted work is there.
+  const isAbove = waiting?.isNext && first === head.sha;
+  const lines = layout(shown, fork ? undefined : isAbove ? waiting.from : first ?? main);
   const names = nameCommits(commits, refs, rankOf);
   const rows = shown.map(({ tree, ...commit }, i) => ({ ...commit, ...lines[i], branch: names.get(commit.sha) ?? null }));
+  const marked = fork ? markAll(rows) : markOwn(rows, ownLine({ filter, head, refs, first, copies, start }));
   return {
     head: { ...head, unpublished }, filter, fork, copies: Object.fromEntries(copies), copyNames: Object.fromEntries([...copies].flat().map((sha) => [sha, names.get(sha)?.name ?? ''])), hasMore: raw.length > limit,
     refs: refs.map((ref) => ({ ...ref, isMain: ref.kind !== 'tag' && MAIN_BRANCHES.has(nameOf(ref)) })),
-    rows: fork ? markAll(rows) : markOwn(rows, ownLine({ filter, head, refs, first, copies, start })),
+    rows: waiting ? markWaiting(marked, waiting) : marked,
   };
 }
 

@@ -8,11 +8,19 @@
  *   only: mark just this commit and what is above it, for a branch that has no commits of its own
  */
 function markOwn(rows, { from, until, only }) {
+  return markLine(rows, from, (sha) => sha === until, true, only);
+}
+
+/** Mark the commits of the remote branch that are not in yours yet, as 'waits'. mine: the commits that are in it. */
+const markWaiting = (rows, { from, mine }) => markLine(rows, from, (sha) => mine.has(sha), 'waits');
+
+/** Follow the first parents down from a commit, until isEnd says so, and give the dots and line pieces a mark. */
+function markLine(rows, from, isEnd, value, only) {
   const rowOf = new Map(rows.map((row, i) => [row.sha, i]));
-  const own = new Set();
+  const found = new Set();
   const lines = rows.map(() => ({ up: new Set(), down: new Set(), pass: new Set() }));
-  for (let at = rowOf.get(from); at !== undefined && rows[at].sha !== until;) {
-    own.add(at);
+  for (let at = rowOf.get(from); at !== undefined && !isEnd(rows[at].sha);) {
+    found.add(at);
     const { lane, parents, sha } = rows[at];
     if (sha === only || !parents.length) break;
     const next = rowOf.get(parents[0]);
@@ -22,8 +30,8 @@ function markOwn(rows, { from, until, only }) {
     at = next;
   }
   return rows.map((row, i) => {
-    const mark = (part) => row[part].map(([lane, color]) => [lane, color, lines[i][part].has(lane)]);
-    return { ...row, own: own.has(i), up: mark('up'), down: mark('down'), pass: mark('pass') };
+    const mark = (part) => row[part].map(([lane, color, before = false]) => [lane, color, lines[i][part].has(lane) ? value : before]);
+    return { ...row, own: found.has(i) ? value : row.own ?? false, up: mark('up'), down: mark('down'), pass: mark('pass') };
   });
 }
 
@@ -33,4 +41,4 @@ function markAll(rows) {
   return rows.map((row) => ({ ...row, own: !row.isFork, up: mark(row.up), down: mark(row.down), pass: mark(row.pass) }));
 }
 
-module.exports = { markOwn, markAll };
+module.exports = { markOwn, markWaiting, markAll };

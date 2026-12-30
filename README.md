@@ -20,6 +20,21 @@ Click **Graph** in the bottom bar, or run **Open My Commit Graph** from the Comm
 - **Compare two commits:** click one, then Cmd+click (Ctrl+click on Windows and Linux) another, and choose **Compare These Two**.
 - **Run Git actions:** right-click a commit to check out, branch, tag, merge, rebase, cherry-pick, revert, delete or reset.
 
+## See what each action did
+
+After an action in the graph, you see it happen.
+
+| Pull | Push |
+| --- | --- |
+| ![Commits that wait become part of your branch](docs/move-pull.gif) | ![The label of the remote branch moves to your newest commit](docs/move-push.gif) |
+| **Cherry-pick** | **Revert** |
+| ![A copy of the commit goes to the other branch](docs/move-cherry-pick.gif) | ![The new commit comes out of the one it undoes](docs/move-revert.gif) |
+| **Delete** | **Delete, Keep Changes** |
+| ![The commit fades out and the others close the gap](docs/move-delete.gif) | ![The commit goes into your uncommitted changes](docs/move-soft-delete.gif) |
+
+- **Commits to pull** are dashed, in the color of your branch. Click **↓ 2 to pull** to get all of them, or right-click one and choose **Pull Up to Here** to get that one and the older ones.
+- **Delete, Keep Changes** takes a commit out of your branch and leaves its changes in your files, as uncommitted changes. Undo brings the commit back.
+
 ## Sidebar
 
 Click the graph icon in the activity bar. Rest the mouse on the list to see its buttons. They choose what the list shows, and the blue one is open now. The **…** menu has fetch, pull and push. With several repositories, each one has its own row. The green one is open in the graph. Fetch, pull and push in the **…** menu work on that one, and right-clicking a repository does the same for any other. The gear beside **Repositories** chooses which ones show. Right-click a row for its actions.

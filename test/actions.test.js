@@ -197,3 +197,22 @@ test('another branch can be fetched, pulled and pushed while you stay on yours',
   g('branch', 'fresh');
   assert.equal(await act('pushBranch', { ref: 'refs/heads/fresh' }, 'Publish'), 'Published fresh.');
 });
+
+test('you can pull only the older part of what waits', async (t) => {
+  const { repo, g, write, act, base } = start(t);
+  const add = (name) => { write(name, name); g('add', '.'); g('commit', '-qm', name); return g('rev-parse', 'HEAD'); };
+  const [one, two, three] = ['one', 'two', 'three'].map(add);
+  g('remote', 'add', 'origin', repo);
+  g('update-ref', 'refs/remotes/origin/main', three); g('reset', '-q', '--hard', base); g('branch', '-q', '--set-upstream-to=origin/main');
+  assert.equal(await act('pullTo', { sha: one }), 'Pulled 1 commit. 2 still to pull.');
+  assert.equal(g('rev-parse', 'HEAD'), one);
+  await assert.rejects(act('pullTo', { sha: g('rev-parse', 'topic') }), /not on the remote copy/);
+  write('two', 'in the way'); // not in Git, and the next commit brings the same file
+  await assert.rejects(act('pullTo', { sha: two }));
+  assert.equal(g('rev-parse', 'HEAD'), one, 'nothing moved');
+  fs.rmSync(path.join(repo, 'two'));
+  write('a.txt', 'my work\n');
+  assert.equal(await act('pullTo', { sha: three, keepWork: true }), 'Pulled 2 commits. Your changes are back.');
+  assert.equal(g('rev-parse', 'HEAD'), three);
+  assert.equal(fs.readFileSync(path.join(repo, 'a.txt'), 'utf8'), 'my work\n');
+});

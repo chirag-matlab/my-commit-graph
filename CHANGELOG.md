@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0
+
+- **See what each action did:** pull, push, cherry-pick, revert and delete now move in the graph. A cherry-pick lifts a copy off the commit and puts it on the other branch. Nothing moves when Reduce Motion is on.
+- **Commits to pull look like your branch:** they are dashed, in your branch's color, and no longer look like a new branch. The label **↓ 2 to pull** beside the remote branch pulls them.
+- **Pull only some commits:** right-click a commit that waits and choose **Pull Up to Here**. Newer ones keep waiting.
+- **Delete a commit but keep its changes:** choose **Delete, Keep Changes**. Its changes become uncommitted changes, and no file changes. **Undo** brings the commit back.
+
 ## 1.3.0
 
 - **A short tour:** new users see five things that are easy to miss, on their own graph. Everyone can start it with **Take the tour** in the **…** menu.

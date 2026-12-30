@@ -4,11 +4,17 @@ export function show(node, isOpen) {
   node.inert = !isOpen;
 }
 
-/** New content in a place that is already open: it fades in and comes up a little. Reduce Motion makes the time 0. */
+/** A time of tokens.css in milliseconds. Reduce Motion makes it 0. */
+export function timeOf(node, name) {
+  const time = getComputedStyle(node).getPropertyValue(name).trim();
+  return parseFloat(time) * (time.endsWith('ms') ? 1 : 1000);
+}
+export const easeOf = (node) => getComputedStyle(node).getPropertyValue('--ease').trim() || 'ease-out';
+
+/** New content in a place that is already open: it fades in and comes up a little. */
 export function appear(...nodes) {
   for (const node of nodes) {
-    const time = getComputedStyle(node).getPropertyValue('--open').trim();
-    const duration = parseFloat(time) * (time.endsWith('ms') ? 1 : 1000);
-    if (duration) node.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration, easing: getComputedStyle(node).getPropertyValue('--ease').trim() || 'ease-out' });
+    const duration = timeOf(node, '--open');
+    if (duration) node.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration, easing: easeOf(node) });
   }
 }

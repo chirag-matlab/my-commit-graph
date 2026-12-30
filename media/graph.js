@@ -2,7 +2,7 @@ import { el, ago } from './dom.js';
 import { LOOKS, HEADING_HEIGHT, lineAt, renderRow, renderHeading, graphWidth, laneX, DOT_ROOM } from './rows.js';
 import { place, keepInSight } from './place.js';
 import { dayHeadings } from './days.js';
-import { copiesByCommit } from './labels.js';
+import { copiesByCommit, countIn } from './labels.js';
 import { icon } from './icons.js';
 import { toolbar } from './toolbar.js';
 import { tour as makeTour } from './tour.js';
@@ -18,6 +18,8 @@ import { resizeHandle } from './resize.js';
 import { appear, show } from './motion.js';
 import { pickBar } from './pickBar.js';
 import { reuser, setChildren } from './reuse.js';
+import { changesOf, branchesOf } from './changes.js';
+import { replayer } from './replay.js';
 
 const PAGE = 1000;
 const MAX_GRAPH_WIDTH = 260;
@@ -25,14 +27,21 @@ const OVERSCAN = 12;
 const SEARCH_DELAY_MS = 250;
 const FIRST_FILE_DELAY_MS = 60; // holding an arrow key passes many commits, and only the last one needs its changes
 const CALM_MS = 200;
+const FORGET_ACTION_MS = 3000; // the graph with the result of an action comes well within this time
 const PENDING_DELAY_MS = 120; // quick answers never show a loading state
 const MAX_CACHED_DETAILS = 300;
 const vscode = acquireVsCodeApi();
 const saved = { repo: null, filter: 'all', limit: PAGE, hideMerges: false, ...vscode.getState() };
-const view = { look: 'compact', rows: [], headings: null, place: place(null, 0, LOOKS.compact, 0), copies: {}, copyNames: {}, copiesBySha: new Map(), branches: [], recent: [], pick: null, indexBySha: new Map(), refsBySha: new Map(), stats: {}, head: {}, selected: null, base: null, matches: null };
+const view = { look: 'compact', rows: [], headings: null, place: place(null, 0, LOOKS.compact, 0), copies: {}, copyNames: {}, copiesBySha: new Map(), refs: [], branches: [], recent: [], pick: null, indexBySha: new Map(), refsBySha: new Map(), stats: {}, head: {}, selected: null, base: null, matches: null };
 let hasMore = false;
 let request = 0;
 let loading = false;
+let isQuiet = false;    // nobody asked for the load that is on its way
+let doing = null;      // the action the user started: { name, sha, shas, isDone }
+let doingTimer;
+let held = null;       // a graph that came halfway an action. The one after it shows the whole step
+let branchesBefore = null; // where the branches were before the last action, to know its Undo
+let afterDraw = null;
 let stale = false;      // the repository changed during a load
 let statsBusy = false;
 let explainNoStart = false; // the button was just clicked, so say it when there is no start point
@@ -62,7 +71,7 @@ let hoverScrolls = false; // pointing at a commit also scrolls the graph sideway
 let litLine = null;    // the number of the grey line under the pointer
 
 const send = (type, data = {}) => vscode.postMessage({ type, ...data });
-const act = (name, target = {}) => { say(''); setBusy('action', true); send('action', { name, ...target }); };
+const act = (name, target = {}) => { say(''); clearTimeout(doingTimer); doing = { ...target, name, isDone: false }; setBusy('action', true); send('action', { name, ...target }); };
 const copy = (text) => { send('copy', { text }); say('Copied.'); };
 const save = (change) => { Object.assign(saved, change); vscode.setState(saved); };
 
@@ -113,7 +122,12 @@ const TOOLBAR_ACTIONS = new Set(['fetch', 'pull', 'push']);
 function showDone({ request: finishedRequest, name, message }) {
   setBusy(finishedRequest, false);
   if (TOOLBAR_ACTIONS.has(name)) tools.setGitBusy(name, false);
-  if (finishedRequest === 'action') picking.setBusy(false);
+  if (finishedRequest === 'action') {
+    picking.setBusy(false);
+    if (doing) doing.isDone = true;
+    clearTimeout(doingTimer);
+    doingTimer = setTimeout(() => { doing = null; if (held) showGraph(held); }, FORGET_ACTION_MS);
+  }
   if (message) say(message, 'done');
 }
 
@@ -185,6 +199,7 @@ function toggleMerges() {
 /** A quiet load is a refresh nobody asked for, so it shows no progress. */
 function load({ quiet = false } = {}) {
   loading = true;
+  isQuiet = quiet;
   if (!quiet) setBusy('load', true);
   stale = false;
   send('load', { repo: saved.repo, filter: saved.filter, limit: saved.limit, hideMerges: saved.hideMerges, fresh: !view.rows.length, request: ++request });
@@ -214,7 +229,42 @@ function reset() {
   graphScroll.scrollLeft = 0;
 }
 
+/** Git takes several steps for one action, and the graph is read again after each of them. Only the last one is shown. */
+function receiveGraph(data) {
+  if (!doing || doing.isDone || !isQuiet) return showGraph(data);
+  held = data;
+  loaded();
+  if (stale) load({ quiet: true });
+}
+
+/** What is on screen, for replay.js. */
+function lookNow() {
+  const { place: at, indexBySha, refs } = view;
+  const topOf = (sha) => (indexBySha.has(sha) ? at.top(indexBySha.get(sha)) : undefined);
+  const shas = new Map(refs.map((ref) => [ref.full, ref.sha]));
+  return { ...replay.look(topOf, (full) => shas.get(full)), graph: view.rows, refs };
+}
+
+/** Show an action of the user as movement, and its Undo too. A change from somewhere else is just there. */
+function prepareReplay(graph, repo, look) {
+  replay.stop();
+  const isUndo = branchesBefore !== null && branchesBefore === branchesOf(graph.refs);
+  const isSameView = repo === saved.repo && graph.filter === saved.filter && look === view.look && view.rows.length > 0;
+  if (!isQuiet || !isSameView || !(doing?.isDone || isUndo)) return;
+  const action = doing?.isDone ? doing : { name: 'undo' };
+  const before = lookNow();
+  const changes = changesOf({ rows: before.graph, refs: before.refs }, graph, action);
+  const hasMoved = branchesOf(before.refs) !== branchesOf(graph.refs);
+  if (hasMoved) {
+    branchesBefore = isUndo ? null : branchesOf(before.refs);
+    doing = null;
+  }
+  afterDraw = () => replay.play(before, lookNow(), changes);
+}
+
 function showGraph({ graph, isNewUser, pick, recent, repo, repos, repoCount, filesAs: remembered, look, hoverScrolls: scrolls, select: wanted }) {
+  held = null;
+  prepareReplay(graph, repo, look);
   jumpTo = wanted ?? jumpTo;
   filesAs = remembered;
   hoverScrolls = scrolls;
@@ -232,7 +282,11 @@ function showGraph({ graph, isNewUser, pick, recent, repo, repos, repoCount, fil
   const local = new Set(graph.refs.filter((ref) => ref.kind === 'branch').map((ref) => ref.name));
   const takesCommits = (ref) => ref.kind === 'branch' || (ref.kind === 'remote' && !local.has(ref.name.slice(ref.name.indexOf('/') + 1)));
   view.branches = graph.refs.filter(takesCommits);
+  view.refs = graph.refs;
   view.recent = recent;
+  const current = graph.refs.find((ref) => ref.current);
+  const behind = countIn(current?.track, 'behind');
+  view.toPull = behind ? { full: current.upstream, count: behind } : null;
   view.hasRemote = graph.refs.some((ref) => ref.kind === 'remote');
   view.indexBySha = new Map(graph.rows.map((row, i) => [row.sha, i]));
   view.look = look;
@@ -362,6 +416,9 @@ function draw({ onlyIfMoved = false } = {}) {
     }
     if (last >= view.rows.length) loadMore();
     tour.place();
+    const next = afterDraw;
+    afterDraw = null;
+    next?.();
   });
 }
 
@@ -611,7 +668,7 @@ function stepMatch(step) {
 const rowAt = (event) => view.rows[event.target.closest('.row')?.dataset.index];
 
 function showMenu(row, x, y) {
-  openMenu({ x, y }, menuItems(row, view.refsBySha.get(row.sha) ?? [], act, copy, { canDelete: canDelete(row), pick: view.pick, addToTray: () => tray.add(row) }), list);
+  openMenu({ x, y }, menuItems(row, view.refsBySha.get(row.sha) ?? [], act, copy, { canDelete: canDelete(row), canPull: row.own === 'waits' && commitsAfter(view.head.sha).has(row.sha), pick: view.pick, addToTray: () => tray.add(row) }), list);
 }
 
 /** Only a plain commit of the branch you are on. Git checks it again, with the commits that are not loaded. */
@@ -647,8 +704,9 @@ const tray = commitTray(list, {
   hasRemote: () => view.hasRemote,
   changed: () => draw(),
 });
+const replay = replayer(list.parentElement, list, (node) => view.rows[node.dataset.index]);
 const tour = makeTour(list, { ended: () => send('tourSeen'), openSidebar: () => send('openSidebar') });
-list.addEventListener('scroll', () => { isScrolling = true; draw({ onlyIfMoved: true }); });
+list.addEventListener('scroll', () => { replay.stop(); isScrolling = true; draw({ onlyIfMoved: true }); });
 list.addEventListener('scrollend', () => { isScrolling = false; draw(); });
 graphScroll.addEventListener('scroll', moveGraph);
 list.addEventListener('wheel', ({ deltaX, deltaY }) => {
@@ -676,6 +734,7 @@ list.addEventListener('click', (event) => {
   if (!row) return;
   if (event.shiftKey) return addRange(row);
   if (event.metaKey || event.ctrlKey) return addOne(row);
+  if (event.target.closest('[data-pull]')) return event.detail > 1 ? undefined : runGit('pull');
   // The second click of a double click must not close what the first one opened.
   if (row.sha === view.selected && !view.base && !details.hidden) return event.detail > 1 ? undefined : closeDetails();
   select(row.sha);
@@ -766,9 +825,10 @@ function showError({ request: failed, ...problem }) {
 
 addEventListener('message', ({ data }) => {
   switch (data.type) {
-    case 'graph': if (data.request === request) showGraph(data); break;
+    case 'graph': if (data.request === request) receiveGraph(data); break;
     case 'same':
       if (data.request !== request) break;
+      if (held && (doing?.isDone || !isQuiet)) { showGraph(held); break; } // the same as the one that waits here
       loaded();
       if (jumpTo) continueJump();
       else refreshUncommitted();
