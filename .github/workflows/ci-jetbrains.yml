@@ -1,0 +1,23 @@
+# Building this downloads a whole IDE, so it only runs when the JetBrains plugin itself changes.
+# The code it shares with the extension (src/ and media/) is tested by ci.yml, also the way the plugin runs it.
+name: CI JetBrains
+
+on:
+  pull_request:
+    paths: ['jetbrains/**', '.github/workflows/ci-jetbrains.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  jetbrains:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: ./gradlew buildPlugin --console=plain
+        working-directory: jetbrains
