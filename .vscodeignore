@@ -6,3 +6,6 @@ jetbrains/**
 .github/**
 .gitignore
 .superpowers/**
+AGENTS.md
+CLAUDE.md
+.idea/**
