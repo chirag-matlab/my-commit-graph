@@ -1,6 +1,6 @@
 # My Commit Graph: guide for coding agents
 
-A Git graph for VS Code (and editors built on it), and for JetBrains IDEs. Plain JavaScript: no dependencies, no build step, no TypeScript. README.md says what each feature does for the user. Read the files you will change, and their tests, before you edit.
+A Git graph for VS Code (and editors built on it), and for JetBrains IDEs. Plain JavaScript: no dependencies, no build step, no TypeScript. docs/guide.md says what each feature does for the user, and README.md is the short page for the stores. Read the files you will change, and their tests, before you edit.
 
 ## Read first
 
