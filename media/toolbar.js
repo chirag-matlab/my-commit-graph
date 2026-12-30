@@ -1,5 +1,6 @@
 import { el } from './dom.js';
 import { icon } from './icons.js';
+import { countIn } from './labels.js';
 import { toggleMenu } from './menu.js';
 import { picker } from './picker.js';
 import { buttonTip } from './texts.js';
@@ -78,9 +79,8 @@ export function toolbar(on) {
           { options: [{ value: 'all', text: 'All branches' }, { value: 'current', text: `Current: ${state.head.branch ?? 'no branch'}` }] },
           group('Branches', 'branch'), group('Remotes', 'remote'), group('Tags', 'tag'),
         ]);
-        const track = change.refs.find((ref) => ref.current)?.track ?? ''; // as in "ahead 1, behind 9"
-        const count = (word) => Number(track.match(new RegExp(`${word} (\\d+)`))?.[1] ?? 0);
-        state = { ...state, ahead: count('ahead') || state.head.unpublished, behind: count('behind') };
+        const track = change.refs.find((ref) => ref.current)?.track;
+        state = { ...state, ahead: countIn(track, 'ahead') || state.head.unpublished, behind: countIn(track, 'behind') };
         labelGitButtons();
       }
       filterPicker.set(state.filter);

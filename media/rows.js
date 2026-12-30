@@ -10,8 +10,8 @@ const COPIES_IN_TOOLTIP = 3;
 export const DOT_ROOM = 14 + 2 * LANE_WIDTH; // a commit that is scrolled into sight shows two lines beside it
 export const laneX = (lane) => 14 + lane * LANE_WIDTH;
 
-/** The branch you are on has its own color. Every other line is grey, and keeps its number so that it can light up. */
-const lineOf = (color, isOwn) => (isOwn ? { class: 'own' } : { class: `lane-${color % COLORS}`, 'data-line': color });
+/** The branch you are on has its own color, dashed where it waits to be pulled. Every other line is grey, and keeps its number so that it can light up. */
+const lineOf = (color, isOwn) => (isOwn ? { class: isOwn === 'waits' ? 'own waits' : 'own' } : { class: `lane-${color % COLORS}`, 'data-line': color });
 
 function line(fromLane, toLane, fromY, toY, color, isOwn) {
   const x1 = laneX(fromLane);
@@ -25,7 +25,7 @@ function dot(row, isHead, middle) {
   const x = laneX(row.lane);
   const { class: color, ...number } = lineOf(row.color, row.own);
   if (row.stash) return svg('rect', { x: x - 5, y: middle - 5, width: 10, height: 10, rx: 2, class: `dot hollow ${color}`, ...number });
-  const kind = row.sha === 'WIP' ? 'hollow dashed' : row.parents.length > 1 ? 'hollow' : '';
+  const kind = row.sha === 'WIP' || row.own === 'waits' ? 'hollow dashed' : row.parents.length > 1 ? 'hollow' : '';
   const node = svg('circle', { cx: x, cy: middle, r: row.parents.length > 1 ? 4 : 5, class: `dot ${kind} ${color}`, ...number });
   return isHead ? svg('g', {}, svg('circle', { cx: x, cy: middle, r: 8.5, class: `halo ${color}`, ...number }), node) : node;
 }
@@ -34,7 +34,7 @@ function drawing(row, isHead, height) {
   const middle = height / 2;
   const lanes = [...row.pass, ...row.up, ...row.down].map(([lane]) => lane);
   const width = laneX(Math.max(row.lane, ...lanes)) + 14;
-  const ownLast = (a, b) => (a[2] ?? 0) - (b[2] ?? 0); // the line of your branch is never under a grey one
+  const ownLast = (a, b) => Number(Boolean(a[2])) - Number(Boolean(b[2])); // the line of your branch is never under a grey one
   return svg('svg', { width, height, 'aria-hidden': 'true' },
     ...[...row.pass].sort(ownLast).map(([lane, color, isOwn]) => line(lane, lane, 0, height, color, isOwn)),
     ...[...row.up].sort(ownLast).map(([lane, color, isOwn]) => line(lane, row.lane, 0, middle, color, isOwn)),
@@ -54,11 +54,17 @@ export function lineAt(row, x, y, look) {
 
 const KINDS = { branch: 'Branch on this computer', remote: 'Branch on the remote', tag: 'Tag' };
 
+/** Beside the name of the remote copy of your branch, while it has commits that you do not have. A click on it pulls. */
+const pullLabel = (ref, count) => el('span', {
+  class: 'pill own-remote to-pull', 'data-pull': true,
+  tip: { title: count === 1 ? 'Pull it' : `Pull all ${count}`, text: `${ref.name} has ${count} ${count === 1 ? 'commit' : 'commits'} that your branch does not have yet.`, note: count === 1 ? null : 'To get only some, right-click a commit and choose Pull Up to Here.', passThrough: true },
+}, icon('pull'), el('span', { class: 'pill-name' }, `${count} to pull`));
+
 function label(ref, id, head, row) {
   const isOwnRemote = ref.kind === 'remote' && head.branch && ref.name.slice(ref.name.indexOf('/') + 1) === head.branch;
   const isOwn = ref.current || isOwnRemote || row.own;
   return el('span', {
-    class: `pill${ref.current ? ' current' : ''}${isOwnRemote ? ' own-remote' : ''}${isOwn ? '' : ` lane-${row.color % COLORS}`}`, 'data-line': isOwn ? null : row.color, id, 'data-drop': ref.takesCommits ? ref.full : null,
+    class: `pill${ref.current ? ' current' : ''}${isOwnRemote ? ' own-remote' : ''}${isOwn ? '' : ` lane-${row.color % COLORS}`}`, 'data-line': isOwn ? null : row.color, id, 'data-ref': ref.full, 'data-drop': ref.takesCommits ? ref.full : null,
     tip: { title: ref.name, text: ref.current ? 'The branch you are on.' : `${KINDS[ref.kind]}.`, note: ref.track && (ref.track === 'gone' ? 'It was deleted on the remote.' : `Compared with the remote: ${ref.track}.`), passThrough: true },
   }, icon(ref.kind === 'tag' ? 'tag' : 'branch'), el('span', { class: 'pill-name' }, ref.name));
 }
@@ -84,7 +90,7 @@ function commitTip(row, view) {
           mergedInto && el('p', { class: 'quiet' }, `Merged into ${mergedInto}`),
           el('p', { class: 'commit-id' }, el('span', { class: 'quiet' }, 'Commit ID'), el('span', { class: 'code-text' }, shortSha(row.sha)))]),
     ],
-    note: row.isMerge ? 'Merge commit. Click to see its files.' : row.stash ? 'Stash. Click to see its files.' : stats && linesChanged(stats),
+    note: row.own === 'waits' ? 'Not in your branch yet. Pull to get it.' : row.isMerge ? 'Merge commit. Click to see its files.' : row.stash ? 'Stash. Click to see its files.' : stats && linesChanged(stats),
   };
 }
 
@@ -106,7 +112,7 @@ export function renderRow(row, index, view, isInTray) {
     row.conflicts > 0 && el('span', { class: 'pill conflict' }, icon('warning'), el('span', { class: 'pill-name' }, `${row.conflicts} ${row.conflicts === 1 ? 'conflict' : 'conflicts'}`)),
     row.stash && el('span', { class: 'pill dashed' }, row.stash),
     row.isFork && el('span', { class: 'pill dashed' }, 'Branch starts here'),
-    ...labelsOf(view.refsBySha.get(row.sha) ?? []).map((ref, i) => label(ref, `${id}-label-${i}`, view.head, row)),
+    ...labelsOf(view.refsBySha.get(row.sha) ?? []).flatMap((ref, i) => [label(ref, `${id}-label-${i}`, view.head, row), ref.full === view.toPull?.full && row.own === 'waits' && pullLabel(ref, view.toPull.count)]),
   ].filter(Boolean);
   const subject = el('span', { class: `subject${row.isMerge ? ' merge' : ''}` }, row.subject);
   const labelBox = labels.length > 0 && el('span', { class: 'labels' }, ...labels);

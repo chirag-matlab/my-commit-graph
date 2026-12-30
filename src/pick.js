@@ -74,11 +74,11 @@ async function tryPick(folder, args, options = []) {
   }
 }
 
-/** Put the branch back, but only when nothing was added to it since. */
-async function undoPick(repo, branch, before, after) {
+/** Put the branch back, but only when nothing was added to it since. keepsFiles: no file changes, only the branch moves. */
+async function undoPick(repo, branch, before, after, keepsFiles = false) {
   if ((await tipOf(repo, branch)) !== after) throw new Error('The branch has newer commits, so this can no longer be undone here.');
   const folder = await folderOf(repo, branch);
-  if (folder) await git.run(folder, ['reset', '--keep', before]); // --keep stops rather than lose uncommitted work
+  if (folder) await git.run(folder, ['reset', keepsFiles ? '--soft' : '--keep', before]); // --keep stops rather than lose uncommitted work
   else await git.run(repo, ['update-ref', branch, before, after]);
 }
 

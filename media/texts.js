@@ -63,6 +63,7 @@ const MENU = {
   checkoutRef: { text: 'Switches your files to this branch or tag.', note: 'Git refuses when that would overwrite unsaved work.' },
   merge: { text: 'Adds the commits of that branch to the one you are on.', note: 'You confirm first. Nothing is pushed.' },
   deleteBranch: { text: 'Removes the branch from this computer.', note: 'You confirm first. Git refuses when it has work that is not merged.' },
+  pullTo: { text: 'Brings this commit and the older ones that wait into your branch. Newer ones keep waiting.', note: 'Your files are updated.' },
   checkoutCommit: { text: 'Shows your files as they were at this commit.', note: 'You confirm first. You are then not on any branch.' },
   createBranch: { text: 'Makes a branch that starts at this commit, and switches to it.', note: 'You type the name first.' },
   createTag: { text: 'Gives this commit a fixed name, such as v1.0.0.', note: 'You type the name first. Nothing is pushed.' },

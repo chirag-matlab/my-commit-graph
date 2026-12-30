@@ -20,5 +20,11 @@
     document.body.classList.toggle('vscode-light', !isDark);
     document.getElementById('theme').href = `/theme.css?${Date.now()}`;
   };
-  addEventListener('load', listen); // the page listens for messages by then
+  addEventListener('load', () => {
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    const follow = () => document.body.classList.toggle('vscode-reduce-motion', still.matches);
+    still.addEventListener('change', follow);
+    follow();
+    listen(); // the page listens for messages by then
+  });
 }

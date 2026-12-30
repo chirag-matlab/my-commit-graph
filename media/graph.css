@@ -127,6 +127,7 @@ section { flex: 1; position: relative; display: flex; flex-direction: column; mi
 .graph svg { --color: var(--grey-line); }
 .graph .own { --color: var(--own); }
 .graph .lit { --color: var(--lane); }
+.graph path.waits { stroke-dasharray: 3 3; }
 .graph path { fill: none; stroke: var(--color); stroke-width: 2; }
 .dot { stroke: var(--color); stroke-width: 2; fill: var(--color); }
 .dot.hollow { fill: var(--gutter); }
@@ -142,6 +143,19 @@ section { flex: 1; position: relative; display: flex; flex-direction: column; mi
 .pill.current { flex-shrink: .2; background: var(--own-fill); color: var(--own-ink); border-color: var(--own); font-weight: var(--bold); }
 .pill.lit { border-color: var(--lane); }
 .pill.own-remote { border-color: var(--own); background: none; }
+.pill.to-pull { flex-shrink: 0; border-style: dashed; cursor: pointer; }
+.pill.to-pull:hover { background: var(--pill); }
+
+/* What an action did, as movement over the graph. See replay.js. */
+.canvas.replay { position: absolute; inset: 0; z-index: 2; min-height: 0; overflow: hidden; pointer-events: none; }
+.canvas.replay::before { content: none; }
+.replay .row { right: auto; background: var(--page); }
+.replay > .pill { position: absolute; background-color: var(--page); }
+.replay > .pill[class*="lane-"] { background-color: color-mix(in srgb, var(--lane) 24%, var(--page)); }
+.replay > .pill.current { background-color: var(--own-fill); }
+.replay-card { position: absolute; top: 2px; left: 0; display: flex; align-items: center; gap: var(--space-1); max-width: 320px; height: 24px; padding: 0 var(--space-2); border: 1px solid var(--own); border-radius: var(--corner-m); overflow: hidden; white-space: nowrap; background: var(--own-fill); color: var(--own-ink); box-shadow: var(--shadow); }
+.replay-card.is-many { box-shadow: 3px 3px 0 -1px var(--own-fill), 3px 3px 0 0 var(--own), var(--shadow); }
+.replay-card span { overflow: hidden; text-overflow: ellipsis; }
 
 .avatar { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--round); font-size: var(--text-avatar); font-weight: var(--bold); color: var(--avatar-ink); background: hsl(var(--hue) 45% 33%); }
 .timeline .avatar { width: 28px; height: 28px; font-size: var(--text-avatar-l); }

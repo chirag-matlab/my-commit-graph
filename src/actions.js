@@ -7,7 +7,7 @@ const { getBranches } = require('./branches');
 const { inOneLine, SOURCE_CONTROL } = require('./errors');
 const { pickOnto, undoPick, pickArguments, folderOf, recentPicks } = require('./pick');
 const { finishPick, skipPick, cancelPick, sidesOf, settle } = require('./unfinished');
-const { planDelete, deleteCommit } = require('./deleteCommit');
+const { planDelete, deleteCommit, deleteKeepingChanges } = require('./deleteCommit');
 
 /** The ref Git leaves behind while each operation is stopped on conflicts. */
 const CONFLICT_MARKERS = { merge: 'MERGE_HEAD', rebase: 'REBASE_HEAD', 'cherry-pick': 'CHERRY_PICK_HEAD', revert: 'REVERT_HEAD' };
@@ -140,10 +140,10 @@ function inBackground(work) {
   work.catch((error) => vscode.window.showErrorMessage(inOneLine(error)));
 }
 
-async function offerUndo(repo, ref, text, { before, after }) {
+async function offerUndo(repo, ref, text, { before, after }, keepsFiles) {
   const choice = await vscode.window.showInformationMessage(text, 'Undo');
   if (choice !== 'Undo') return;
-  await undoPick(repo, ref.full, before, after);
+  await undoPick(repo, ref.full, before, after, keepsFiles);
   if (ref.isNew) await git.run(repo, ['branch', '-D', '--', ref.name]);
   vscode.window.showInformationMessage(`Undone. ${ref.name} is back to how it was.`);
 }
@@ -300,15 +300,20 @@ const ACTIONS = {
     const plan = await planDelete(repo, sha);
     const { branch, newer, subject, remotes } = plan;
     const detail = [
-      `Its changes are removed from your files.${newer ? ` The ${newer === 1 ? 'newer commit stays, but gets a new ID' : `${newer} newer commits stay, but get new IDs`}.` : ''}`,
+      `Its changes are removed from your files, or stay there as uncommitted changes if you keep them.${newer ? ` The ${newer === 1 ? 'newer commit stays, but gets a new ID' : `${newer} newer commits stay, but get new IDs`}.` : ''}`,
       git.MAIN_BRANCHES.has(branch) && `${branch} is a main branch.`,
       remotes.length > 0 && `This commit is already on the remote (${remotes.slice(0, 3).join(', ')}${remotes.length > 3 ? ` and ${remotes.length - 3} more` : ''}). It stays there until you force push, which can disrupt your team. Revert is the safe choice.`,
     ].filter(Boolean).join('\n\n');
-    const choice = await vscode.window.showWarningMessage(`Delete "${subject}" from ${branch}?`, { modal: true, detail }, 'Delete Commit', ...(remotes.length ? ['Revert Instead'] : []));
+    const choice = await vscode.window.showWarningMessage(`Delete "${subject}" from ${branch}?`, { modal: true, detail }, 'Delete Commit', 'Delete, Keep Changes', ...(remotes.length ? ['Revert Instead'] : []));
     if (choice === 'Revert Instead') return revert(repo, sha);
+    const ref = { name: branch, full: `refs/heads/${branch}` };
+    if (choice === 'Delete, Keep Changes') {
+      const result = await deleteKeepingChanges(repo, sha, plan);
+      inBackground(offerUndo(repo, ref, `Deleted "${subject}" from ${branch}. Its changes are now uncommitted.`, result, true));
+    }
     if (choice !== 'Delete Commit') return undefined;
     const result = await keepingWork(repo, () => deleteCommit(repo, sha, plan));
-    inBackground(offerUndo(repo, { name: branch, full: `refs/heads/${branch}` }, `Deleted "${subject}" from ${branch}.`, result));
+    inBackground(offerUndo(repo, ref, `Deleted "${subject}" from ${branch}.`, result));
   },
   async merge(repo, { ref: full }) {
     const ref = await findRef(repo, full);
@@ -370,6 +375,16 @@ const ACTIONS = {
   async pull(repo, { keepWork, merge }) {
     if (merge) return ACTIONS.merge(repo, { ref: (await git.run(repo, ['rev-parse', '--symbolic-full-name', '@{upstream}'])).trim() });
     return keepWork ? `${await keepingWork(repo, () => pull(repo))} Your changes are back.` : pull(repo);
+  },
+  /** Pull only the older part of what waits: this commit and everything before it. */
+  async pullTo(repo, { sha, keepWork }) {
+    if (keepWork) return `${await keepingWork(repo, () => ACTIONS.pullTo(repo, { sha }))} Your changes are back.`;
+    if (await countIn(repo, `@{upstream}..${sha}`) !== 0) throw new Error('That commit is not on the remote copy of your branch.');
+    const count = await countIn(repo, `HEAD..${sha}`);
+    if (!count) return 'Your branch already has that commit.';
+    await git.run(repo, ['merge', '--ff-only', sha]);
+    const waiting = await countIn(repo, 'HEAD..@{upstream}');
+    return `Pulled ${commits(count)}.${waiting ? ` ${waiting} still to pull.` : ''}`;
   },
   async fetchBranch(repo, { ref: full }) {
     const { ref, tip } = await fetchOne(repo, full);
