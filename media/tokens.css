@@ -52,9 +52,11 @@
   --behind-help: #0006;
   --shadow: 0 4px 16px #0006;
   --avatar-ink: #fff;
+  --done: #1f7a3d; --done-ink: #fff; /* an action worked */
 
-  /* Code in a diff. The editor does not share its own code colors with pages like ours. */
+  /* Code in a diff, when the colors of the editor's theme cannot be read. See src/theme.js. */
   --code-comment: #8bb87a; --code-string: #dba08a; --code-number: #b5cea8; --code-keyword: #7ab8ea; --code-call: #dcdcaa; --code-name: #9cdcfe;
+  --code-regexp: var(--code-string); --code-constant: var(--code-keyword); --code-storage: var(--code-keyword); --code-tag: var(--code-keyword); --code-variable: var(--code-name); --code-declared: currentcolor; --code-operator: currentcolor;
 
   /* The branch you are on, and the lines of all others. */
   --own: #8391f0; --own-fill: #5563cf; --own-ink: #fff; --grey-line: #7f7f7f;

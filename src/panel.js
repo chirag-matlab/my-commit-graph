@@ -3,6 +3,8 @@ const path = require('node:path');
 const vscode = require('vscode');
 const git = require('./git');
 const { runAction } = require('./actions');
+const { explain } = require('./errors');
+const { codeColors } = require('./theme');
 
 const VIEW_TYPE = 'myCommitGraph';
 const FILE_SCHEME = 'my-commit-graph';
@@ -37,15 +39,22 @@ class GraphPanel {
 
     const saved = vscode.workspace.onDidSaveTextDocument(() => this.refreshSoon());
     const changed = store.onDidChange(() => this.refreshSoon());
+    const recolored = [vscode.window.onDidChangeActiveColorTheme(() => this.sendColors()),
+      vscode.workspace.onDidChangeConfiguration((event) => { if (event.affectsConfiguration('workbench')) this.sendColors(); })];
     panel.onDidChangeViewState(() => { if (panel.visible && this.missedChange) this.refreshSoon(); });
     panel.webview.onDidReceiveMessage((message) => this.receive(message));
     panel.onDidDispose(() => {
       saved.dispose();
       changed.dispose();
+      for (const listener of recolored) listener.dispose();
       clearTimeout(this.timer);
       this.searching?.abort();
       GraphPanel.current = undefined;
     });
+  }
+
+  async sendColors() {
+    this.post('colors', { colors: await codeColors(vscode) });
   }
 
   go(target) {
@@ -61,9 +70,9 @@ class GraphPanel {
     try {
       result = await this.handle(message);
     } catch (error) {
-      this.post('error', { message: error.message, request: message.type });
+      this.post('error', { ...explain(error, message), request: message.type });
     }
-    if (SHOWS_PROGRESS.has(message.type)) this.post('done', { request: message.type, name: message.name, finished: result !== undefined });
+    if (SHOWS_PROGRESS.has(message.type)) this.post('done', { request: message.type, name: message.name, message: message.type === 'action' ? result : undefined });
   }
 
   async handle(message) {
@@ -102,6 +111,7 @@ class GraphPanel {
   async load(message) {
     const { repo: wanted, filter, limit, hideMerges, fresh, request, sha } = { ...message, ...this.target };
     this.target = null;
+    if (fresh) this.sendColors();
     const { repo, shown } = await this.store.open(wanted ?? undefined);
     const safeLimit = Math.min(Math.max(Number(limit) || 1000, 1), MAX_ROWS);
     const graph = await git.loadGraph(repo, { filter, limit: safeLimit, hideMerges });

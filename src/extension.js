@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const vscode = require('vscode');
 const { runAction } = require('./actions');
+const { explain, inOneLine } = require('./errors');
 const { GraphPanel, openDiff, contentProvider, VIEW_TYPE, FILE_SCHEME } = require('./panel');
 const { RepoStore } = require('./store');
 const { Sidebar, RepoList, stateColors, SECTION_NAMES } = require('./tree');
@@ -12,7 +13,6 @@ const git = require('./git');
 const { LineBlame, toggleLineBlame } = require('./blame');
 const { isFeatureUpdate, headline } = require('./news');
 
-const FINISHED = { fetch: 'Fetched', pull: 'Pulled', push: 'Pushed' };
 const MESSAGE_MS = 4000;
 
 /** Tell the user once what a new version brings. */
@@ -48,22 +48,30 @@ function activate(context) {
       if (node?.context && node.repo !== store.repo) await store.open(node.repo);
       await run(...args);
     } catch (error) {
-      vscode.window.showErrorMessage(error.message);
+      vscode.window.showErrorMessage(inOneLine(error));
     }
   });
   /** The repository of a file or folder that was right-clicked, or else the open one. */
   const repoOf = async (clicked) => (clicked instanceof vscode.Uri ? (await compare.locate(clicked))?.repo : (await store.open()).repo);
   /** Run a Git action from the sidebar or a file menu, with progress shown on the status bar. */
-  const action = (name) => command(name, (clicked) => vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Git is working…' }, async () => {
+  const action = (name) => command(name, async (clicked) => {
     const repo = await repoOf(clicked);
-    if (!repo) return;
+    if (repo) await act(repo, name, clicked?.target ?? {});
+  });
+  const act = async (repo, name, target) => {
     try {
-      const result = await runAction(repo, name, clicked?.target ?? {});
-      if (result !== undefined && FINISHED[name]) vscode.window.setStatusBarMessage(`$(check) ${FINISHED[name]} ${path.basename(repo)}`, MESSAGE_MS);
+      const result = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Git is working…' }, () => runAction(repo, name, target));
+      if (result) vscode.window.setStatusBarMessage(`$(check) ${path.basename(repo)}: ${result}`, MESSAGE_MS);
+    } catch (error) {
+      const asked = { ...target, name };
+      const { fix } = explain(error, asked);
+      store.changes.fire(); // the message waits for the user, and the lists do not
+      const choice = await vscode.window.showErrorMessage(inOneLine(error, asked), ...(fix ? [fix.label] : []));
+      if (choice) await act(repo, fix.name, fix);
     } finally {
       store.changes.fire();
     }
-  }));
+  };
 
   const openRepo = async (root) => {
     if (root === store.repo) return;

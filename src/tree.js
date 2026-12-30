@@ -2,6 +2,7 @@
 const path = require('node:path');
 const vscode = require('vscode');
 const git = require('./git');
+const { inOneLine } = require('./errors');
 const lists = require('./lists');
 const { getBase } = require('./compare');
 const { getBranches, groupBranches, waitsFor, describe } = require('./branches');
@@ -252,8 +253,8 @@ class Sidebar {
       this.panel.message = nodes.length ? undefined : 'Nothing here.';
       return nodes;
     } catch (error) {
-      if (node) return [{ repo: node.repo, id: `${node.id}/error`, label: error.message, icon: icon('error') }];
-      this.panel.message = error.message;
+      if (node) return [{ repo: node.repo, id: `${node.id}/error`, label: inOneLine(error), icon: icon('error') }];
+      this.panel.message = inOneLine(error);
       return [];
     }
   }
