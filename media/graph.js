@@ -11,7 +11,7 @@ import { listenForKeys } from './keys.js';
 import { letCommitsBeDragged } from './drag.js';
 import { openMenu, menuItems } from './menu.js';
 import { renderDetails, renderPending } from './details.js';
-import { renderDiff, renderNoDiff } from './diff.js';
+import { renderDiff, renderNoDiff, colorCode } from './diff.js';
 import { resizeHandle } from './resize.js';
 import { appear, show } from './motion.js';
 
@@ -55,7 +55,7 @@ let columnWidth = 0;   // the width of the graph column now
 let litLine = null;    // the number of the grey line under the pointer
 
 const send = (type, data = {}) => vscode.postMessage({ type, ...data });
-const act = (name, target = {}) => { setBusy('action', true); send('action', { name, ...target }); };
+const act = (name, target = {}) => { say(''); setBusy('action', true); send('action', { name, ...target }); };
 const copy = (text) => { send('copy', { text }); say('Copied.'); };
 const save = (change) => { Object.assign(saved, change); vscode.setState(saved); };
 
@@ -68,7 +68,7 @@ const tools = toolbar({
   repos: () => send('chooseRepos'),
   keys: () => openHelp(),
   look: toggleLook,
-  git: (name) => { tools.setGitBusy(name, true); act(name); },
+  git: (name) => runGit(name),
   search: () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, SEARCH_DELAY_MS); },
   step: (step) => stepMatch(step),
 });
@@ -87,10 +87,9 @@ const detailsHandle = resizeHandle(details, { height: saved.detailsHeight, onCha
 document.getElementById('app').append(
   tools.node,
   bar,
-  notice,
   el('main', {},
     el('section', {},
-      list, graphScroll, topButton),
+      list, graphScroll, topButton, notice),
     details));
 
 /** The bar runs while anything the user asked for is still working. */
@@ -99,24 +98,54 @@ function setBusy(what, isBusy) {
   show(bar, busy.size > 0);
 }
 
-const GIT_DONE = { fetch: 'Fetch finished.', pull: 'Pull finished.', push: 'Push finished.' };
+const TOOLBAR_ACTIONS = new Set(['fetch', 'pull', 'push']);
 
-function showDone({ request: finishedRequest, name, finished }) {
+function showDone({ request: finishedRequest, name, message }) {
   setBusy(finishedRequest, false);
-  if (!Object.hasOwn(GIT_DONE, name ?? '')) return;
-  tools.setGitBusy(name, false);
-  if (finished) say(GIT_DONE[name]);
+  if (TOOLBAR_ACTIONS.has(name)) tools.setGitBusy(name, false);
+  if (message) say(message, 'done');
 }
 
+function runGit(name, target) {
+  tools.setGitBusy(name, true);
+  act(name, target);
+}
+
+const MAX_FILES_NAMED = 4;
+function fileName(file) {
+  const cut = file.lastIndexOf('/') + 1;
+  return el('li', { tip: { title: file } }, el('span', { class: 'name' }, file.slice(cut)), el('span', { class: 'folder' }, file.slice(0, cut)));
+}
+
+/** What went wrong in plain words, with a button that solves it when there is one. */
+function showProblem({ title, text, files = [], code, fix, raw }) {
+  say(title, 'error');
+  const more = files.length - MAX_FILES_NAMED;
+  const solve = () => (TOOLBAR_ACTIONS.has(fix.name) ? runGit : act)(fix.name, fix);
+  const copyRaw = ({ currentTarget: button }) => { send('copy', { text: raw }); button.textContent = 'Copied'; };
+  notice.replaceChildren(
+    el('div', { class: 'problem-title' }, icon('warning'), el('strong', {}, title),
+      el('button', { class: 'icon', 'aria-label': 'Close this message', tip: buttonTip('close'), onclick: () => say('') }, icon('close'))),
+    el('div', { class: 'problem' },
+      text && el('p', {}, text),
+      code && el('p', { class: 'code-text' }, code),
+      files.length > 0 && el('ul', {}, ...files.slice(0, MAX_FILES_NAMED).map(fileName), more > 0 && el('li', { class: 'quiet' }, `and ${more} more`)),
+      (fix || raw) && el('div', { class: 'problem-buttons' },
+        fix && el('button', { class: 'main-button', onclick: solve }, fix.label),
+        raw && el('button', { onclick: copyRaw }, 'Copy Git Message'))));
+}
+
+const NOTICE_MS = 4000;
 let noticeTimer;
-function say(text, isError = false) {
+/** kind: 'done' after an action, 'error', or nothing for a hint. An error stays until it is closed. */
+function say(text, kind = '') {
   clearTimeout(noticeTimer);
   show(notice, Boolean(text));
   if (!text) return; // the old words stay while it fades
-  notice.textContent = text;
-  notice.classList.toggle('error', isError);
-  notice.setAttribute('role', isError ? 'alert' : 'status');
-  if (!isError) noticeTimer = setTimeout(() => say(''), 3000);
+  notice.replaceChildren(...(kind === 'done' ? [icon('check')] : []), el('span', {}, text));
+  notice.className = `notice moves ${kind}`;
+  notice.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+  if (kind !== 'error') noticeTimer = setTimeout(() => say(''), NOTICE_MS);
 }
 
 // ---- loading ----
@@ -396,7 +425,7 @@ function continueJump() {
   } else if (hasMore) loadMore();
   else {
     jumpTo = null;
-    say('That commit is not in the branches shown.', true);
+    showProblem({ title: 'That commit is not in the branches shown' });
   }
 }
 
@@ -622,8 +651,8 @@ const { openHelp } = listenForKeys([
   { key: 'c', label: 'Copy the commit ID', run: () => { if (view.selected && view.selected !== 'WIP') copy(view.selected); } },
 ]);
 
-function showError({ request: failed, message }) {
-  say(message, true);
+function showError({ request: failed, ...problem }) {
+  showProblem(problem);
   if (failed === 'stats') statsBusy = false;
   else if (failed === 'search') setBusy('search', false);
   else if (failed === 'diff') closeFile(...renderNoDiff());
@@ -659,6 +688,7 @@ addEventListener('message', ({ data }) => {
       break;
     case 'details': showDetails(data.details); detailsAnswered(); break;
     case 'diff': showDiff(data); break;
+    case 'colors': colorCode(data.colors); break;
     case 'stats': statsBusy = false; Object.assign(view.stats, data.stats); draw(); break;
     case 'results': showResults(data); break;
     case 'changed': if (loading) stale = true; else load({ quiet: true }); break;

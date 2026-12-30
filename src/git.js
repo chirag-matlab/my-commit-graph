@@ -30,14 +30,14 @@ async function findGit() {
 let gitPath;
 
 async function run(repo, args, { okCodes = [0], signal, input } = {}) {
-  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_EDITOR: 'true' };
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_EDITOR: 'true', LANGUAGE: 'en' }; // errors.js reads the English messages
   const fullArgs = ['-c', 'color.ui=false', '-c', 'log.showSignature=false', ...args];
   gitPath ??= findGit();
   const file = await gitPath;
   return new Promise((resolve, reject) => {
     const child = execFile(file, fullArgs, { cwd: repo, env, maxBuffer: MAX_OUTPUT_BYTES, signal }, (error, stdout, stderr) => {
       if (!error || okCodes.includes(error.code)) return resolve(stdout);
-      reject(new Error((stderr || stdout || error.message).trim()));
+      reject(Object.assign(new Error((stderr.trim() || stdout.trim() || error.message).trim()), { isGit: true }));
     });
     if (input === undefined) return;
     child.stdin.on('error', () => {}); // Git can stop before it reads everything. Its exit code tells why.

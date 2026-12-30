@@ -7,12 +7,20 @@ const colored = (text, path) => colorize(text, path).filter(([, kind]) => kind).
 
 test('code in a diff has colors for words, text, numbers, calls and comments', () => {
   assert.deepEqual(colored(`const limit = load("a // b", 1000); // why`, 'src/a.controller.js'),
-    ['keyword:const', 'call:load', 'string:"a // b"', 'number:1000', 'comment:// why']);
+    ['storage:const', 'declared:limit', 'operator:=', 'call:load', 'string:"a // b"', 'number:1000', 'comment:// why']);
   assert.deepEqual(colored('  return x  # done', 'a.py'), ['keyword:return', 'comment:# done']);
   assert.deepEqual(colored('  "name": "graph",', 'package.json'), ['name:"name"', 'string:"graph"']);
   assert.deepEqual(colored('select id from orders -- all', 'q.sql'), ['keyword:select', 'keyword:from', 'comment:-- all']);
   assert.deepEqual(colored('  color: #fff;', 'a.css'), ['name:color', 'number:#fff']);
   assert.deepEqual(colored(' * More about it', 'a.ts'), ['comment:* More about it']);
+});
+
+test('names, patterns and properties are told apart as in the editor', () => {
+  assert.deepEqual(colored('const run = async (a) => a.type.replace(/[/"]/g, MAX_SIZE);', 'a.ts'),
+    ['storage:const', 'call:run', 'operator:=', 'storage:async', 'operator:=>', 'call:replace', 'regexp:/[/"]/g', 'declared:MAX_SIZE']);
+  assert.deepEqual(colored('type: a / b / c, ok: true', 'a.js'), ['constant:true']);
+  assert.deepEqual(colored('$a->go($b);', 'a.php'), ['variable:$a', 'operator:->', 'call:go', 'variable:$b']);
+  assert.deepEqual(colored('<Button wide>Hi</Button>', 'a.tsx'), ['tag:Button', 'tag:Button']);
 });
 
 test('coloring never changes a character, whatever the text is', () => {

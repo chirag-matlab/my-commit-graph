@@ -1,4 +1,4 @@
-import { colorize } from './code.js';
+import { colorize, KINDS } from './code.js';
 import { el } from './dom.js';
 import { buttonTip } from './texts.js';
 
@@ -13,6 +13,14 @@ function diffLine({ kind, old, now, text }, path) {
   return el('div', { class: `diff-line${change}` },
     el('span', { class: 'line-number' }, old), el('span', { class: 'line-number' }, now),
     el('span', { class: 'sign' }, { '-': '−' }[kind] ?? kind), el('span', { class: 'code' }, ...colorize(text, path).map(([part, color]) => (color ? el('span', { class: `code-${color}` }, part) : part))));
+}
+
+/** Use the code colors of the editor's theme. Without them, the ones in tokens.css stay. */
+export function colorCode(colors) {
+  for (const kind of KINDS) {
+    if (colors) document.body.style.setProperty(`--code-${kind}`, colors[kind] ?? 'currentcolor');
+    else document.body.style.removeProperty(`--code-${kind}`);
+  }
 }
 
 /** The changes of one file, with old and new line numbers. */

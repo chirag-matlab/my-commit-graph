@@ -2,6 +2,7 @@
 const path = require('node:path');
 const vscode = require('vscode');
 const { folderDifferences, openDifference } = require('./compare');
+const { inOneLine } = require('./errors');
 const { pageHtml, openOnDisk } = require('./panel');
 
 const VIEW_ID = 'myCommitGraph.folderComparison';
@@ -23,7 +24,7 @@ class FolderComparisonView {
     this.view = view;
     const media = vscode.Uri.joinPath(this.store.context.extensionUri, 'media');
     view.webview.options = { enableScripts: true, localResourceRoots: [media] };
-    view.webview.onDidReceiveMessage((message) => this.receive(message).catch((error) => vscode.window.showErrorMessage(error.message)));
+    view.webview.onDidReceiveMessage((message) => this.receive(message).catch((error) => vscode.window.showErrorMessage(inOneLine(error))));
     view.onDidDispose(() => { this.view = null; });
     view.webview.html = pageHtml(view.webview, media, 'compare');
   }
@@ -47,7 +48,7 @@ class FolderComparisonView {
     const { repo, folder, branch } = folderComparison;
     const names = { folder: path.basename(folder || repo), branch: branch.name };
     const answer = await vscode.window.withProgress({ location: { viewId: VIEW_ID } }, () =>
-      folderDifferences(folderComparison).catch((error) => ({ error: error.message, files: [] })));
+      folderDifferences(folderComparison).catch((error) => ({ error: inOneLine(error), files: [] })));
     if (request !== this.request) return;
     this.view?.webview.postMessage({ ...names, ...answer, filesAs: this.store.context.globalState.get(FILES_AS, 'tree') });
   }

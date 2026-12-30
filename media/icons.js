@@ -8,6 +8,7 @@ const PATHS = {
   more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
   search: 'M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM10.3 10.3 14 14',
   close: 'M4 4l8 8M12 4l-8 8',
+  warning: 'M8 2.5L14.2 13.2H1.8zM8 6.6v3M8 11.3v.2',
   up: 'M8 13V3.5M4 7.5l4-4 4 4',
   down: 'M8 3v9.5M4 8.5l4 4 4-4',
   chevron: 'M6 4l4 4-4 4',

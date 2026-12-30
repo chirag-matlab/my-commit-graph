@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1
+
+- **Code looks like your code:** the changes in the bottom panel use the colors of your editor's theme.
+- **Errors in plain words:** when Git stops, a message says what happened, which files it is about, and often has a button that solves it. For example, **Stash, Pull and Restore** pulls and then brings your changes back.
+- **You see when it worked:** every action ends with a green message, such as "Pulled 8 commits". Messages float over the list, so nothing moves when they open or close.
+
 ## 1.1.0
 
 - **Less flat:** the graph has its own column, a little darker than the messages.
