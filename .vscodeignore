@@ -2,6 +2,7 @@ test/**
 *.vsix
 .DS_Store
 docs/**
+jetbrains/**
 .github/**
 .gitignore
 .superpowers/**

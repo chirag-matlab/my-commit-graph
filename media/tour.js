@@ -14,7 +14,7 @@ const pill = (name, kind = '') => el('span', { class: `pill${kind}` }, icon('bra
  * What a new user cannot guess. at: what the step points to (nothing when it is not on this page), draw: a small picture of it.
  * action: a second button, for something outside this page.
  */
-const STEPS = [
+const ALL_STEPS = [
   {
     title: 'Your branch is the one in color',
     text: 'Follow the colored line to see your own work. Other branches stay grey until you point at them. Click any commit to read its changes.',
@@ -45,6 +45,8 @@ const STEPS = [
     action: { label: 'Show Me the Sidebar', name: 'sidebar' },
   },
 ];
+/** The JetBrains version has no sidebar. */
+const STEPS = ALL_STEPS.filter(({ action }) => action?.name !== 'sidebar' || !document.body.classList.contains('no-sidebar'));
 
 /** A short tour of the page for a new user. ended(): it was finished or skipped. openSidebar(): show the branches there. */
 export function tour(list, { ended, openSidebar }) {
