@@ -1,8 +1,8 @@
 package com.chiragkachhela.commitgraph
 
 import com.intellij.execution.configurations.GeneralCommandLine
-import com.intellij.execution.configurations.PathEnvironmentVariableUtil
 import com.intellij.openapi.util.SystemInfo
+import com.intellij.util.EnvironmentUtil
 import com.intellij.util.concurrency.AppExecutorUtil
 import java.io.File
 import java.io.IOException
@@ -17,9 +17,13 @@ object Git {
      * than most commands. Look it up once.
      */
     private val program: String by lazy {
-        val found = PathEnvironmentVariableUtil.findInPath(if (SystemInfo.isWindows) "git.exe" else "git")?.path ?: "git"
+        val found = onPath(if (SystemInfo.isWindows) "git.exe" else "git") ?: "git"
         if (SystemInfo.isMac && (found == "/usr/bin/git" || found == "git")) realGit() ?: found else found
     }
+
+    /** The PATH of the user's shell. An IDE started from the Dock has a shorter one of its own. */
+    private fun onPath(name: String) = EnvironmentUtil.getValue("PATH").orEmpty().split(File.pathSeparator)
+        .filter { it.isNotEmpty() }.map { File(it, name) }.firstOrNull { it.isFile && it.canExecute() }?.path
 
     private fun realGit(): String? = try {
         val process = ProcessBuilder("/usr/bin/xcrun", "--find", "git").redirectErrorStream(true).start()

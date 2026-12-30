@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "com.chiragkachhela"
-version = "0.1.0"
+version = "0.1.1"
 
 kotlin { jvmToolchain(21) }
 
@@ -22,7 +22,7 @@ intellijPlatform {
     buildSearchableOptions = false
     publishing { token = providers.environmentVariable("JETBRAINS_TOKEN") }
     pluginVerification {
-        ides { create(IntelliJPlatformType.IntellijIdea, "2026.2.5") } // a new one, to notice what was removed
+        ides { create(IntelliJPlatformType.IntellijIdea, "2026.3.2") } // a new one, to notice what was removed
     }
     pluginConfiguration {
         ideaVersion {
@@ -44,7 +44,7 @@ tasks.withType<RunIdeTask>().configureEach {
 // The same in a new IDE: ./gradlew runNewIde --args=/path/to/a/repository
 val runNewIde by intellijPlatformTesting.runIde.registering {
     type = IntelliJPlatformType.IntellijIdea
-    version = "2026.2.5"
+    version = "2026.3.2"
 }
 
 tasks.processResources {
