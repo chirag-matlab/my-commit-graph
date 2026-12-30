@@ -422,6 +422,12 @@ function draw({ onlyIfMoved = false } = {}) {
   });
 }
 
+/** For a change nobody waits for. New rows would cut the movement of an action off. */
+function drawCalmly(work) {
+  if (afterDraw) requestAnimationFrame(() => replay.afterwards(work)); // it starts with the next draw
+  else replay.afterwards(work);
+}
+
 /** Everything renderRow reads that can change while the row stays. The place changes with every load and look. */
 const whatRowShows = (row) => [
   row, view.place, row.sha === view.selected, row.sha === view.base, Boolean(view.matches && !view.matches.has(row.sha)),
@@ -833,8 +839,7 @@ addEventListener('message', ({ data }) => {
       if (jumpTo) continueJump();
       else refreshUncommitted();
       if (stale && !loading) load({ quiet: true });
-      arrange();
-      draw(); // keeps "5 minutes ago" correct
+      drawCalmly(() => { arrange(); draw(); }); // keeps "5 minutes ago" correct
       break;
     case 'done': showDone(data); break;
     case 'show':
@@ -847,7 +852,7 @@ addEventListener('message', ({ data }) => {
     case 'details': showDetails(data.details); detailsAnswered(); break;
     case 'diff': showDiff(data); break;
     case 'colors': colorCode(data.colors); break;
-    case 'stats': statsBusy = false; Object.assign(view.stats, data.stats); draw(); break;
+    case 'stats': statsBusy = false; Object.assign(view.stats, data.stats); drawCalmly(draw); break;
     case 'results': showResults(data); break;
     case 'changed': if (loading) stale = true; else load({ quiet: true }); break;
     case 'error': showError(data); break;
