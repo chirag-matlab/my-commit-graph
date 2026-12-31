@@ -1,10 +1,11 @@
 import { el } from './dom.js';
 import { findOptions } from './find.js';
-import { icon } from './icons.js';
+import { icon, searchField } from './icons.js';
 import { show } from './motion.js';
 
 const EDGE = 4;
-const MAX_HEIGHT = 360;
+const MAX_HEIGHT = 400;
+const OPTION = 32; // --control-l in tokens.css
 const MAX_SHOWN = 300; // more would make each typed letter slow
 let count = 0;
 
@@ -15,7 +16,7 @@ export function picker({ label, hint, tip, onChoose }) {
   const button = el('button', { class: 'picker-button', tip, 'aria-haspopup': 'listbox', 'aria-expanded': 'false', onclick: () => (isOpen ? close() : open()) }, name, icon('chevron'));
   const search = el('input', { type: 'search', placeholder: hint, role: 'combobox', 'aria-label': hint, 'aria-expanded': 'true', 'aria-controls': id, 'aria-autocomplete': 'list', oninput: () => { active = null; draw(); list.scrollTop = 0; } });
   const list = el('div', { class: 'picker-list', id, role: 'listbox', 'aria-label': label });
-  const panel = el('div', { class: 'picker moves', hidden: true }, search, list);
+  const panel = el('div', { class: 'picker moves', hidden: true }, searchField(search), list);
   document.body.append(panel);
   let groups = [];
   let value = null;
@@ -85,7 +86,7 @@ export function picker({ label, hint, tip, onChoose }) {
   panel.addEventListener('keydown', (event) => {
     const all = options();
     const at = all.findIndex((option) => option.classList.contains('active'));
-    const page = Math.max(1, Math.floor(list.clientHeight / 28) - 1);
+    const page = Math.max(1, Math.floor(list.clientHeight / OPTION) - 1);
     const to = { ArrowDown: at + 1, ArrowUp: at - 1, PageDown: Math.min(at + page, all.length - 1), PageUp: Math.max(at - page, 0) }[event.key];
     if (to !== undefined) { if (all.length) mark(all.at(to % all.length)); }
     else if (event.key === 'Enter') choose(all[at]);

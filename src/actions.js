@@ -5,9 +5,9 @@ const vscode = require('vscode');
 const git = require('./git');
 const { getBranches } = require('./branches');
 const { inOneLine, SOURCE_CONTROL } = require('./errors');
-const { pickOnto, undoPick, pickArguments, folderOf, recentPicks } = require('./pick');
+const { pickOnto, revertOn, tipOf, undoPick, pickArguments, folderOf, recentPicks } = require('./pick');
 const { finishPick, skipPick, cancelPick, sidesOf, settle } = require('./unfinished');
-const { planDelete, deleteCommit, deleteKeepingChanges } = require('./deleteCommit');
+const { planDelete, planRemote, moveRemote, deleteInPlaces, deleteCommit, deleteKeepingChanges } = require('./deleteCommit');
 
 /** The ref Git leaves behind while each operation is stopped on conflicts. */
 const CONFLICT_MARKERS = { merge: 'MERGE_HEAD', rebase: 'REBASE_HEAD', 'cherry-pick': 'CHERRY_PICK_HEAD', revert: 'REVERT_HEAD' };
@@ -140,12 +140,17 @@ function inBackground(work) {
   work.catch((error) => vscode.window.showErrorMessage(inOneLine(error)));
 }
 
-async function offerUndo(repo, ref, text, { before, after }, keepsFiles) {
+/** shared: the remote copy moved too, from "was" to "now", so it goes back first. */
+async function offerUndo(repo, ref, text, { before, after, shared }, keepsFiles) {
   const choice = await vscode.window.showInformationMessage(text, 'Undo');
   if (choice !== 'Undo') return;
+  if (shared) {
+    if ((await tipOf(repo, ref.full)) !== after) throw new Error('The branch has newer commits, so this can no longer be undone here.');
+    await moveRemote((args) => runRemote(repo, args), shared, shared.now, shared.was);
+  }
   await undoPick(repo, ref.full, before, after, keepsFiles);
   if (ref.isNew) await git.run(repo, ['branch', '-D', '--', ref.name]);
-  vscode.window.showInformationMessage(`Undone. ${ref.name} is back to how it was.`);
+  vscode.window.showInformationMessage(`Undone. ${shared ? `${ref.name} and ${shared.name} are` : `${ref.name} is`} back to how ${shared ? 'they were' : 'it was'}.`);
 }
 
 /** Do the pick again where the branch lives, and leave the conflicts there to be fixed. Returns false when the user does not want to. */
@@ -184,6 +189,18 @@ async function afterPick(repo, result) {
 }
 
 const revert = (repo, sha) => runOrAbort(repo, ['revert', '--no-edit', sha], `Reverted ${git.short(sha)}.`);
+
+/** A commit that is on the remote too can go in both places, or only here. Returns 'both', 'here', 'revert', or nothing when the list was closed. */
+async function askWhere({ branch, subject, newer }, { name, canFollow }) {
+  const revertInstead = { where: 'revert', label: 'Revert instead', description: 'Safe for your team. Keeps the commit, and adds a new one that undoes it.' };
+  const both = { where: 'both', label: `From ${branch} and ${name}`, description: 'Gone for everyone. Your team may need to update their branches.' };
+  const here = { where: 'here', label: `From ${branch} only`, description: newer || !canFollow ? `Stays on the remote. ${branch} and ${name} then have different commits.` : 'Stays on the remote. You will see it as "1 to pull".' };
+  const places = [...(canFollow ? [both] : []), here];
+  const choice = await vscode.window.showQuickPick(git.MAIN_BRANCHES.has(branch) ? [revertInstead, ...places] : [...places, revertInstead], {
+    title: `Delete "${subject}"`, placeHolder: canFollow ? `It is also on ${name}. Where do you want to delete it?` : `${name} has newer commits. Pull first to delete it there too.`,
+  });
+  return choice?.where;
+}
 
 const ACTIONS = {
   /** Copy commits (oldest first) onto a branch. It asks first, because a drop can land on the wrong branch. The tray has its own question. */
@@ -295,25 +312,38 @@ const ACTIONS = {
       return 'Cancelled the cherry-pick. The branch is as it was.';
     }
   },
-  /** Take a commit out of the branch you are on. */
-  async deleteCommit(repo, { sha }) {
-    const plan = await planDelete(repo, sha);
-    const { branch, newer, subject, remotes } = plan;
-    const detail = [
-      `Its changes are removed from your files, or stay there as uncommitted changes if you keep them.${newer ? ` The ${newer === 1 ? 'newer commit stays, but gets a new ID' : `${newer} newer commits stay, but get new IDs`}.` : ''}`,
-      git.MAIN_BRANCHES.has(branch) && `${branch} is a main branch.`,
-      remotes.length > 0 && `This commit is already on the remote (${remotes.slice(0, 3).join(', ')}${remotes.length > 3 ? ` and ${remotes.length - 3} more` : ''}). It stays there until you force push, which can disrupt your team. Revert is the safe choice.`,
-    ].filter(Boolean).join('\n\n');
-    const choice = await vscode.window.showWarningMessage(`Delete "${subject}" from ${branch}?`, { modal: true, detail }, 'Delete Commit', 'Delete, Keep Changes', ...(remotes.length ? ['Revert Instead'] : []));
-    if (choice === 'Revert Instead') return revert(repo, sha);
-    const ref = { name: branch, full: `refs/heads/${branch}` };
-    if (choice === 'Delete, Keep Changes') {
-      const result = await deleteKeepingChanges(repo, sha, plan);
-      inBackground(offerUndo(repo, ref, `Deleted "${subject}" from ${branch}. Its changes are now uncommitted.`, result, true));
+  /** Take a commit out of the branch you are on, or the newest one out of another local branch (ref). */
+  async deleteCommit(repo, { sha, ref: full }) {
+    const other = full && (await findRef(repo, full));
+    if (other && other.kind !== 'branch') throw new Error('Only a local branch can lose a commit here.');
+    const plan = await planDelete(repo, sha, other?.current ? undefined : other);
+    const { branch, newer, subject, remotes, isOther } = plan;
+    const ref = { name: branch, full: plan.full };
+    const upstream = await planRemote(repo, sha, plan, await remoteOf(repo, { kind: 'branch', full: plan.full }));
+    const where = upstream ? await askWhere(plan, upstream) : 'here';
+    if (where === 'revert') {
+      if (!isOther) return revert(repo, sha);
+      const result = await revertOn(repo, sha, plan.full);
+      return void inBackground(offerUndo(repo, ref, `Added a commit to ${branch} that undoes "${subject}". It is not pushed yet.`, result));
     }
-    if (choice !== 'Delete Commit') return undefined;
-    const result = await keepingWork(repo, () => deleteCommit(repo, sha, plan));
-    inBackground(offerUndo(repo, ref, `Deleted "${subject}" from ${branch}.`, result));
+    if (!where) return undefined;
+    const shared = where === 'both' ? upstream : null;
+    const places = shared ? `${branch} and ${shared.name}` : branch;
+    const others = remotes.filter((name) => name !== shared?.name);
+    const detail = [
+      isOther ? 'You stay on your branch, and your files do not change.' : `Its changes are removed from your files, or stay there as uncommitted changes if you keep them.${newer ? ` The ${newer === 1 ? 'newer commit stays, but gets a new ID' : `${newer} newer commits stay, but get new IDs`}.` : ''}`,
+      shared && `This changes the history of ${shared.name} for everyone. It stops when somebody pushed in the meantime.`,
+      git.MAIN_BRANCHES.has(branch) && `${branch} is a main branch.`,
+      !upstream && others.length > 0 && `This commit is already on the remote (${others.slice(0, 3).join(', ')}${others.length > 3 ? ` and ${others.length - 3} more` : ''}). It stays there until you force push, which can disrupt your team. Revert is the safe choice.`,
+      shared && others.length > 0 && `It stays in ${others.slice(0, 3).join(', ')}${others.length > 3 ? ` and ${others.length - 3} more` : ''}.`,
+    ].filter(Boolean).join('\n\n');
+    const choice = await vscode.window.showWarningMessage(`Delete "${subject}" from ${places}?`, { modal: true, detail }, 'Delete Commit', ...(isOther ? [] : ['Delete, Keep Changes']), ...(!upstream && !isOther && remotes.length ? ['Revert Instead'] : []));
+    if (choice === 'Revert Instead') return revert(repo, sha);
+    if (!choice) return undefined;
+    const keepsFiles = choice === 'Delete, Keep Changes';
+    const result = shared || isOther ? await deleteInPlaces(repo, sha, plan, { shared, keepsFiles, push: (args) => runRemote(repo, args), keepingWork })
+      : keepsFiles ? await deleteKeepingChanges(repo, sha, plan) : await keepingWork(repo, () => deleteCommit(repo, sha, plan));
+    inBackground(offerUndo(repo, ref, `Deleted "${subject}" from ${places}.${keepsFiles ? ' Its changes are now uncommitted.' : ''}`, result, keepsFiles));
   },
   async merge(repo, { ref: full }) {
     const ref = await findRef(repo, full);

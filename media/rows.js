@@ -13,12 +13,13 @@ export const laneX = (lane) => 14 + lane * LANE_WIDTH;
 /** The branch you are on has its own color, dashed where it waits to be pulled. Every other line is grey, and keeps its number so that it can light up. */
 const lineOf = (color, isOwn) => (isOwn ? { class: isOwn === 'waits' ? 'own waits' : 'own' } : { class: `lane-${color % COLORS}`, 'data-line': color });
 
-function line(fromLane, toLane, fromY, toY, color, isOwn) {
+/** piece: its part in the row and its lane, so that replay.js finds it. */
+function line(piece, fromLane, toLane, fromY, toY, color, isOwn) {
   const x1 = laneX(fromLane);
   const x2 = laneX(toLane);
   const bend = (fromY + toY) / 2;
   const d = x1 === x2 ? `M${x1} ${fromY}V${toY}` : `M${x1} ${fromY}C${x1} ${bend} ${x2} ${bend} ${x2} ${toY}`;
-  return svg('path', { d, ...lineOf(color, isOwn) });
+  return svg('path', { d, 'data-piece': piece, ...lineOf(color, isOwn) });
 }
 
 function dot(row, isHead, middle) {
@@ -36,9 +37,9 @@ function drawing(row, isHead, height) {
   const width = laneX(Math.max(row.lane, ...lanes)) + 14;
   const ownLast = (a, b) => Number(Boolean(a[2])) - Number(Boolean(b[2])); // the line of your branch is never under a grey one
   return svg('svg', { width, height, 'aria-hidden': 'true' },
-    ...[...row.pass].sort(ownLast).map(([lane, color, isOwn]) => line(lane, lane, 0, height, color, isOwn)),
-    ...[...row.up].sort(ownLast).map(([lane, color, isOwn]) => line(lane, row.lane, 0, middle, color, isOwn)),
-    ...[...row.down].sort(ownLast).map(([lane, color, isOwn]) => line(row.lane, lane, middle, height, color, isOwn)),
+    ...[...row.pass].sort(ownLast).map(([lane, color, isOwn]) => line(`pass ${lane}`, lane, lane, 0, height, color, isOwn)),
+    ...[...row.up].sort(ownLast).map(([lane, color, isOwn]) => line(`up ${lane}`, lane, row.lane, 0, middle, color, isOwn)),
+    ...[...row.down].sort(ownLast).map(([lane, color, isOwn]) => line(`down ${lane}`, row.lane, lane, middle, height, color, isOwn)),
     dot(row, isHead, middle));
 }
 

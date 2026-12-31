@@ -1,11 +1,27 @@
 import { el } from './dom.js';
-import { icon } from './icons.js';
+import { icon, searchField } from './icons.js';
 import { countIn } from './labels.js';
 import { toggleMenu } from './menu.js';
+import { timeOf, easeOf } from './motion.js';
 import { picker } from './picker.js';
 import { buttonTip } from './texts.js';
 
 const GIT = { fetch: ['Fetch', 'Fetching…'], pull: ['Pull', 'Pulling…'], push: ['Push', 'Pushing…'] };
+
+/** The number on a button opens and closes in width, so that the buttons beside it move instead of jumping. */
+function showCount(node, text) {
+  const isOpen = Boolean(text);
+  if (isOpen === (node.dataset.shows === 'true')) { if (isOpen) node.textContent = text; return; }
+  node.dataset.shows = isOpen;
+  for (const animation of node.getAnimations()) animation.cancel();
+  if (isOpen) node.textContent = text;
+  const duration = node.isConnected ? timeOf(node, '--glide') : 0;
+  if (!duration) { node.textContent = text; return; }
+  const closed = { width: '0px', marginLeft: `-${getComputedStyle(node.parentElement).columnGap}`, opacity: 0 };
+  const open = { width: `${node.getBoundingClientRect().width}px`, marginLeft: '0px', opacity: 1 };
+  const movement = node.animate(isOpen ? [closed, open] : [open, closed], { duration, easing: easeOf(node) });
+  if (!isOpen) movement.onfinish = () => { node.textContent = ''; };
+}
 
 /**
  * The bar above the commits. It shows the state it is given, and tells "on" what the user asked for:
@@ -53,13 +69,16 @@ export function toolbar(on) {
       button.classList.toggle('working', working === name);
       button.classList.toggle(`waits-${name}`, Boolean(count));
       button.setAttribute('aria-label', working === name ? GIT[name][1] : count ? `${GIT[name][0]}: ${count} waiting` : GIT[name][0]);
-      button.lastChild.textContent = count || '';
+      showCount(button.lastChild, count ? String(count) : '');
     }
   }
 
+  const search = searchField(searchBox, matchCount, previous, next);
+  search.classList.add('search');
+
   return {
     node: el('div', { class: 'toolbar' }, repoPicker.node, filterPicker.node, lookButton,
-      el('div', { class: 'search' }, searchBox, matchCount, previous, next),
+      search,
       el('div', { class: 'group' }, ...Object.values(gitButtons), more)),
     searchBox,
     openFilter: () => filterPicker.open(),

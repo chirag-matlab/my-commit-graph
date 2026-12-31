@@ -16,9 +16,13 @@ For anyone, person or agent, who changes something the user sees in `media/`.
 
 ## Movement
 
-- Times and easing come from `tokens.css`: `--open` and `--close` for opening and closing, `--glide`, `--travel` and `--trip` for commits that move.
+- Times and easing come from `tokens.css`: `--open` and `--close` for opening and closing, `--glide` and `--travel` for rows and labels that move. The steps of the six actions are in `media/scenes.js`.
 - Reduce Motion sets those times to 0. An endless animation needs its own rule under `.vscode-reduce-motion`.
 - Movement shows what an action did. A change from somewhere else is just there.
+- **What an action pushes aside moves too.** When a commit or label comes or goes, everything beside it moves from its old place to its new one: rows, lines, dots, labels, messages, day headings and buttons. A new thing fades or grows in, and an old one fades out. Nothing jumps, not even a color.
+- **Each action has its own animation**, chosen with the owner: cherry-pick, pull, push, revert, delete, and delete and keep changes. No box flies over the graph, one thing happens at a time, and nothing covers a message. A click or a scroll ends the animation at once.
+- **Lines never move sideways** when a commit comes or goes. `keepLanes` in `media/lines.js` sees to that.
+- A line of the graph is known by the commit it starts from, not by its lane or color, because those change with every commit. See `media/lines.js`.
 
 ## Layout
 
@@ -29,6 +33,7 @@ For anyone, person or agent, who changes something the user sees in `media/`.
 ## Colors and sizes
 
 - Colors, text sizes, corners, shadows and times come from `tokens.css`, which takes its colors from the editor's theme.
+- Buttons are round: `main-button` for the one main action, a quiet fill for the others, and `icon` for a button without a background. Every search input goes in `searchField()` from `icons.js`.
 - Check `dark`, `light`, `hc` and `hc-light` with `node test/preview.js <repository>`.
 
 ## Words

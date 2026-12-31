@@ -18,7 +18,8 @@ import { resizeHandle } from './resize.js';
 import { appear, show } from './motion.js';
 import { pickBar } from './pickBar.js';
 import { reuser, setChildren } from './reuse.js';
-import { changesOf, branchesOf } from './changes.js';
+import { changesOf, branchesOf, renamed } from './changes.js';
+import { keepLanes } from './lines.js';
 import { replayer } from './replay.js';
 
 const PAGE = 1000;
@@ -242,7 +243,7 @@ function lookNow() {
   const { place: at, indexBySha, refs } = view;
   const topOf = (sha) => (indexBySha.has(sha) ? at.top(indexBySha.get(sha)) : undefined);
   const shas = new Map(refs.map((ref) => [ref.full, ref.sha]));
-  return { ...replay.look(topOf, (full) => shas.get(full)), graph: view.rows, refs };
+  return { ...replay.look(topOf, (full) => shas.get(full)), graph: view.rows, refs, stats: view.stats };
 }
 
 /** Show an action of the user as movement, and its Undo too. A change from somewhere else is just there. */
@@ -264,6 +265,10 @@ function prepareReplay(graph, repo, look) {
 
 function showGraph({ graph, isNewUser, pick, recent, repo, repos, repoCount, filesAs: remembered, look, hoverScrolls: scrolls, select: wanted }) {
   held = null;
+  if (repo === saved.repo && graph.filter === saved.filter && view.rows.length) {
+    const oldSha = renamed(view.rows, graph.rows);
+    graph.rows = keepLanes(view.rows, graph.rows, (sha) => oldSha.get(sha) ?? sha);
+  }
   prepareReplay(graph, repo, look);
   jumpTo = wanted ?? jumpTo;
   filesAs = remembered;
@@ -674,13 +679,20 @@ function stepMatch(step) {
 const rowAt = (event) => view.rows[event.target.closest('.row')?.dataset.index];
 
 function showMenu(row, x, y) {
-  openMenu({ x, y }, menuItems(row, view.refsBySha.get(row.sha) ?? [], act, copy, { canDelete: canDelete(row), canPull: row.own === 'waits' && commitsAfter(view.head.sha).has(row.sha), pick: view.pick, addToTray: () => tray.add(row) }), list);
+  openMenu({ x, y }, menuItems(row, view.refsBySha.get(row.sha) ?? [], act, copy, { ...deletingFrom(row), canPull: row.own === 'waits' && commitsAfter(view.head.sha).has(row.sha), pick: view.pick, addToTray: () => tray.add(row) }), list);
 }
 
-/** Only a plain commit of the branch you are on. Git checks it again, with the commits that are not loaded. */
-function canDelete(row) {
-  if (!view.head.branch || row.isMerge || row.stash || row.parents.length !== 1) return false;
-  return commitsAfter(row.sha).has(shownSha(view.head.sha));
+/**
+ * From which branch a commit can be deleted. canDelete: from the one you are on. newestOf: from other local branches, where it is the
+ * newest one. olderOf: the name of another branch that has to be checked out first. Git checks it again, with the commits that are not loaded.
+ */
+function deletingFrom(row) {
+  if (row.isMerge || row.stash || row.parents.length !== 1) return {};
+  if (view.head.branch && commitsAfter(row.sha).has(shownSha(view.head.sha))) return { canDelete: true };
+  const isLocal = (ref) => ref.kind === 'branch' && !ref.current;
+  const newestOf = view.refs.filter((ref) => isLocal(ref) && ref.sha === row.sha);
+  const older = !newestOf.length && view.refs.find((ref) => isLocal(ref) && ref.name === row.branch?.name);
+  return { newestOf, olderOf: older ? older.name : null };
 }
 
 /** The commit and every loaded commit built on it. Rows list children before parents. */
@@ -713,6 +725,7 @@ const tray = commitTray(list, {
 const replay = replayer(list.parentElement, list, (node) => view.rows[node.dataset.index]);
 const tour = makeTour(list, { ended: () => send('tourSeen'), openSidebar: () => send('openSidebar') });
 list.addEventListener('scroll', () => { replay.stop(); isScrolling = true; draw({ onlyIfMoved: true }); });
+for (const type of ['pointerdown', 'keydown']) list.addEventListener(type, () => replay.stop(), true); // nobody has to wait for an animation
 list.addEventListener('scrollend', () => { isScrolling = false; draw(); });
 graphScroll.addEventListener('scroll', moveGraph);
 list.addEventListener('wheel', ({ deltaX, deltaY }) => {

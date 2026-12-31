@@ -1,4 +1,4 @@
-import { svg } from './dom.js';
+import { el, svg } from './dom.js';
 
 // Line drawings on a 16 by 16 grid.
 const PATHS = {
@@ -26,3 +26,6 @@ const PATHS = {
 
 export const icon = (name) => svg('svg', { viewBox: '0 0 16 16', width: 16, height: 16, class: 'icon-drawing', 'aria-hidden': 'true' },
   svg('path', { d: PATHS[name] }));
+
+/** The rounded box around a search input. extra: what belongs to the search, after the input. */
+export const searchField = (input, ...extra) => el('div', { class: 'search-field' }, icon('search'), input, ...extra);
