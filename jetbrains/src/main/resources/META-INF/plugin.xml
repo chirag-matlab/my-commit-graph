@@ -12,6 +12,15 @@
     </ul>
     <p>Open it with <b>Tools | My Commit Graph</b>. Git must be installed.</p>
   ]]></description>
+  <change-notes><![CDATA[
+    <ul>
+      <li>Cherry-pick, pull, push, revert and delete each have their own animation. They follow the Reduce Motion setting of your computer.</li>
+      <li>Delete a commit here and on the remote, only here, or revert it instead.</li>
+      <li>Delete the newest commit of another branch without leaving yours.</li>
+      <li>Lines of the graph keep their place when commits come and go.</li>
+      <li>A new look for buttons, search boxes and lists.</li>
+    </ul>
+  ]]></change-notes>
   <depends>com.intellij.modules.platform</depends>
   <depends>com.intellij.modules.vcs</depends>
   <!-- The browser of the IDE. It is a plugin since 2026.2, and a part of the IDE before that, so it is optional. -->
