@@ -24,8 +24,8 @@ function menuItem(item, hasChecks) {
   if (item.heading) return el('p', { class: 'menu-heading quiet' }, item.heading);
   const canCheck = item.checked !== undefined;
   return el('button', {
-    role: canCheck ? 'menuitemcheckbox' : 'menuitem', 'aria-checked': canCheck ? String(item.checked) : null, tabindex: '-1', tip: item.tip && { ...item.tip, side: true },
-    onclick: () => { closeMenu(); item.run(); },
+    role: canCheck ? 'menuitemcheckbox' : 'menuitem', 'aria-checked': canCheck ? String(item.checked) : null, tabindex: '-1', 'aria-disabled': item.isOff ? 'true' : null, tip: item.tip && { ...item.tip, side: true },
+    onclick: () => { if (item.isOff) return; closeMenu(); item.run(); },
   },
   hasChecks && el('span', { class: 'menu-check' }, item.checked && icon('check')),
   el('span', { class: `menu-label${item.isCode ? ' code-text' : ''}` }, item.label),
@@ -47,7 +47,7 @@ function placeMenu({ x, y, beside }) {
 
 /**
  * place: { x, y }, or { beside } to open next to a button without covering it.
- * items: '-' for a line, { heading }, or { label, run, tip, checked, detail, icon, isCode }
+ * items: '-' for a line, { heading }, or { label, run, tip, checked, detail, icon, isCode, isOff }. isOff: it cannot be used now, and the tooltip says why
  */
 export function openMenu(place, items, returnTo = place.beside) {
   open = { returnTo, beside: place.beside };
@@ -80,7 +80,7 @@ export const toggleMenu = (button, items) => (open?.beside === button ? closeMen
 /** One Git action, with the explanation of what it does. */
 const action = (act, name, label, target) => ({ label, tip: menuTip(name, label.replace('…', '')), run: () => act(name, target) });
 
-export function menuItems(row, refs, act, copy, { canDelete, canPull, pick, addToTray }) {
+export function menuItems(row, refs, act, copy, { canDelete, newestOf = [], olderOf, canPull, pick, addToTray }) {
   if (row.sha === 'WIP' && pick) return pickItems(pick, act); // Git cannot stash until it is finished
   if (row.sha === 'WIP') return [action(act, 'stashSave', 'Stash All Changes…')];
   const { sha } = row;
@@ -103,7 +103,8 @@ export function menuItems(row, refs, act, copy, { canDelete, canPull, pick, addT
     action(act, 'cherryPick', 'Cherry-Pick onto Current Branch…', { sha }),
     { ...action(act, 'pickOntoBranch', 'Cherry-Pick onto Another Branch…'), run: addToTray },
     action(act, 'revert', 'Revert…', { sha }),
-    ...(canDelete ? [action(act, 'deleteCommit', 'Delete Commit…', { sha })] : []),
+    ...(canDelete ? [action(act, 'deleteCommit', 'Delete Commit…', { sha })] : newestOf.map((ref) => ({ ...action(act, 'deleteCommit', `Delete Commit from ${ref.name}…`, { sha, ref: ref.full }), tip: menuTip('deleteElsewhere', `Delete Commit from ${ref.name}`) }))),
+    ...(olderOf ? [{ label: 'Delete Commit…', isOff: true, tip: { title: 'Delete Commit', text: `This commit is on ${olderOf}. Check out ${olderOf} first to delete it.` } }] : []),
     action(act, 'rebase', 'Rebase Current Branch onto This…', { sha }),
     action(act, 'reset', 'Reset Current Branch to This…', { sha }), '-', ...copies,
   ];

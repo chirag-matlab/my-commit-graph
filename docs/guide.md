@@ -26,13 +26,18 @@ After an action in the graph, you see it happen.
 
 | Pull | Push |
 | --- | --- |
-| ![Commits that wait become part of your branch](move-pull.gif) | ![The label of the remote branch moves to your newest commit](move-push.gif) |
+| ![The commits that wait fill one after the other, and spark](move-pull.gif) | ![An arrow climbs to each commit, which gets a check mark](move-push.gif) |
 | **Cherry-pick** | **Revert** |
-| ![A copy of the commit goes to the other branch](move-cherry-pick.gif) | ![The new commit comes out of the one it undoes](move-revert.gif) |
+| ![An arrow goes from the commit to its copy, and the message is typed](move-cherry-pick.gif) | ![The changed lines go from the old commit to the new one, and turn around](move-revert.gif) |
 | **Delete** | **Delete, Keep Changes** |
-| ![The commit fades out and the others close the gap](move-delete.gif) | ![The commit goes into your uncommitted changes](move-soft-delete.gif) |
+| ![The message goes away letter by letter, and the gap closes](move-delete.gif) | ![The files of the commit go up into your uncommitted changes](move-soft-delete.gif) |
 
 - **Commits to pull** are dashed, in the color of your branch. Click **↓ 2 to pull** to get all of them, or right-click one and choose **Pull Up to Here** to get that one and the older ones.
+- **Delete Commit…** takes a commit out of the branch you are on. When it is also on the remote, you choose where:
+  - **From main and origin/main:** it is gone for everyone. Nothing happens when somebody pushed in the meantime, or when the remote refuses.
+  - **From main only:** it stays on the remote, and shows as **1 to pull**.
+  - **Revert instead:** the safe choice for a team. It keeps the commit and adds one that undoes it.
+- **Delete Commit from release/1.0…** does the same for the newest commit of another branch, such as one you just cherry-picked. You stay on your branch, and your files do not change.
 - **Delete, Keep Changes** takes a commit out of your branch and leaves its changes in your files, as uncommitted changes. Undo brings the commit back.
 
 ## Sidebar

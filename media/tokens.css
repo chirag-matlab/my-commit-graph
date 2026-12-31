@@ -1,12 +1,12 @@
 /* Every shared value of our pages. Other stylesheets have no colors, sizes of text, corners, shadows or times of their own. */
 :root {
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
-  --row: 28px; --row-tall: 48px; --row-tree: 22px; --row-airy: 42px; --control: 28px; --panel-head: 38px; --drop-row: 36px;
-  --corner-s: 4px; --corner-m: 6px; --corner-l: 8px; --round: 999px;
+  --row: 28px; --row-tall: 48px; --row-tree: 22px; --row-airy: 42px; --control: 28px; --control-l: 32px; --panel-head: 38px; --drop-row: 36px;
+  --corner-s: 4px; --corner-m: 6px; --corner-l: 8px; --corner-xl: 16px; --round: 999px;
   --text: var(--vscode-font-size, 13px); --text-s: .92em; --text-l: 1.1em; --text-avatar: 9px; --text-avatar-l: 11px;
   --bold: 600;
   --font: var(--vscode-font-family, sans-serif); --mono: var(--vscode-editor-font-family, monospace); --code: var(--vscode-editor-font-size, 12px);
-  --open: 180ms; --close: 120ms; --ease: cubic-bezier(.2, 0, 0, 1); --glide: 320ms; --travel: 640ms; --trip: 960ms; --busy: .8s; --slide: 1.2s; --slide-wait: .12s;
+  --open: 180ms; --close: 120ms; --ease: cubic-bezier(.2, 0, 0, 1); --glide: 320ms; --travel: 640ms; --busy: .8s; --slide: 1.2s; --slide-wait: .12s;
 
   --page: var(--vscode-editor-background);
   --ink: var(--vscode-foreground);
@@ -19,7 +19,9 @@
   --surface: var(--vscode-editorHoverWidget-background, var(--vscode-editorWidget-background, var(--page)));
   --surface-edge: var(--vscode-editorHoverWidget-border, var(--line));
   --hover: var(--vscode-list-hoverBackground, #8882);
-  --press: var(--vscode-toolbar-hoverBackground, #8883);
+  --state: color-mix(in srgb, currentcolor 10%, transparent); /* laid over a button under the pointer, so that it keeps its own color */
+  --tonal: color-mix(in srgb, var(--ink) 7%, var(--page)); --tonal-ink: var(--ink); /* a normal button */
+  --accent: var(--vscode-button-background); --accent-ink: var(--vscode-button-foreground); /* the one main action */
   --chosen: var(--vscode-list-inactiveSelectionBackground, #8883);
   --chosen-active: var(--vscode-list-activeSelectionBackground, var(--chosen));
   --chosen-active-ink: var(--vscode-list-activeSelectionForeground, var(--ink));
@@ -33,8 +35,8 @@
   --menu-edge: var(--vscode-menu-border, var(--line));
   --menu-chosen: var(--vscode-menu-selectionBackground, var(--chosen));
   --menu-chosen-ink: var(--vscode-menu-selectionForeground, var(--menu-ink));
-  --field: var(--vscode-input-background); --field-ink: var(--vscode-input-foreground); --field-hint: var(--vscode-input-placeholderForeground);
-  --picker: var(--vscode-dropdown-background); --picker-ink: var(--vscode-dropdown-foreground);
+  --field: color-mix(in srgb, var(--ink) 9%, var(--page)); --field-ink: var(--ink); --field-hint: var(--quiet);
+  --picker-edge: color-mix(in srgb, var(--ink) 38%, var(--page));
   --badge: var(--vscode-badge-background); --badge-ink: var(--vscode-badge-foreground);
   --link: var(--vscode-textLink-foreground);
   --error: var(--vscode-errorForeground);
@@ -77,9 +79,11 @@ body.vscode-high-contrast, body.vscode-high-contrast-light {
   --shadow: none; --gutter: var(--page); --merge: var(--quiet);
   --own: var(--vscode-contrastActiveBorder, var(--focus)); --own-fill: var(--page); --own-ink: var(--ink); --grey-line: var(--quiet);
   --hover: transparent; --chosen: transparent; --chosen-active: transparent; --chosen-active-ink: var(--ink); --menu-chosen: transparent; --drop: transparent; --chosen-edge: var(--own);
+  --tonal: transparent;
+  --field: var(--vscode-input-background); --picker-edge: var(--vscode-contrastBorder);
   --surface-edge: var(--vscode-contrastBorder); --menu-edge: var(--vscode-contrastBorder);
 }
 body.vscode-high-contrast-light { --waits-pull: #8a4b00; --waits-push: #2f6d2b; }
 
 /* The editor sets this from its "Reduce Motion" setting, which follows the computer's setting unless the user changed it. */
-body.vscode-reduce-motion { --open: 0s; --close: 0s; --glide: 0s; --travel: 0s; --trip: 0s; }
+body.vscode-reduce-motion { --open: 0s; --close: 0s; --glide: 0s; --travel: 0s; }

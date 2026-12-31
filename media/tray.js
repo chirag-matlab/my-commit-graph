@@ -1,6 +1,6 @@
 import { el, svg } from './dom.js';
 import { findOptions } from './find.js';
-import { icon } from './icons.js';
+import { icon, searchField } from './icons.js';
 import { show } from './motion.js';
 import { buttonTip, MANY_KEY } from './texts.js';
 
@@ -98,7 +98,7 @@ export function commitTray(list, { rowAt, branches, pick, compare, hasRemote, ch
   function renderSearch() {
     panel.replaceChildren(...[title(`${commits(kept.length)} to cherry-pick`), chips(),
       kept.length === 2 && el('button', { tip: buttonTip('compareTwo'), onclick: () => { const rows = kept; clear(); compare(...rows); } }, 'Compare These Two'),
-      search, branchList(search.value),
+      searchField(search), branchList(search.value),
       el('p', { class: 'quiet' }, `Type and press Enter, or click a branch here or in the graph. ${MANY_KEY}+click more commits to add them.`)].filter(Boolean));
     activate(choices()[0]);
   }

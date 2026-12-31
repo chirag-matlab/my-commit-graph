@@ -10,15 +10,19 @@ const { makeRepo } = require('./helpers');
 let answer;
 let undo;
 let asked;
+let where; // the choice in a list, by its first words
+let offered;
 const shown = [];
 const vscode = {
   window: {
     showWarningMessage: async (message, { detail }, ...buttons) => { asked = { message, detail, buttons }; return answer; },
     showInformationMessage: async (message, ...buttons) => { shown.push(message); return buttons.includes(undo) ? undo : undefined; },
+    withProgress: (options, work) => work(),
     showErrorMessage: async (message) => { shown.push(message); },
-    showQuickPick: async (items) => { asked = { items }; return undefined; },
+    showQuickPick: async (items) => { asked = { items }; offered = items.map(({ label }) => label); return where && items.find(({ label }) => label.startsWith(where)); },
   },
   commands: { executeCommand: async () => {} },
+  ProgressLocation: { Window: 10 },
 };
 const load = Module._load;
 Module._load = (name, ...rest) => (name === 'vscode' ? vscode : load(name, ...rest));
@@ -37,7 +41,7 @@ function start(t) {
   g('checkout', '-qb', 'topic');
   const one = commit('one.txt', '1\n', 'one');
   const two = commit('two.txt', '2\n', 'two');
-  const act = (name, target, button, undoButton) => { answer = button; undo = undoButton; shown.length = 0; return runAction(made.repo, name, target); };
+  const act = (name, target, button, undoButton) => { answer = button; undo = undoButton; where = undefined; offered = undefined; shown.length = 0; return runAction(made.repo, name, target); };
   return { ...made, commit, first, one, two, act, log: (ref = 'HEAD') => g('log', '--format=%s', ref).split('\n') };
 }
 
@@ -195,4 +199,108 @@ test('keeping the changes also stops when newer commits need the commit', async 
   const tip = commit('a.txt', 'changed again\n', 'change again');
   await assert.rejects(act('deleteCommit', { sha: line }, 'Delete, Keep Changes'), /Newer commits build on this one/);
   assert.deepEqual([g('rev-parse', 'HEAD'), g('status', '--porcelain'), g('worktree', 'list').split('\n').length], [tip, '', 1]);
+});
+
+/** The same start, with a remote that has the branch, and somebody else who can push to it. */
+function startShared(t) {
+  const made = start(t);
+  const bare = makeRepo(t);
+  bare.g('config', 'core.bare', 'true');
+  made.g('remote', 'add', 'origin', bare.repo);
+  made.g('push', '-q', '-u', 'origin', 'topic', 'main');
+  const act = (place, target, button, undoButton) => { const work = () => made.act('deleteCommit', target, button, undoButton); const running = work(); where = place; return running; };
+  return { ...made, act, bare, there: (branch = 'topic') => bare.g('log', '--format=%s', branch).split('\n') };
+}
+const both = 'From topic and origin/topic';
+
+test('a pushed commit can be deleted here and on the remote, and Undo brings it back in both', async (t) => {
+  const { g, write, act, there, two, log } = startShared(t);
+  write('a.txt', 'not committed\n');
+  await act(both, { sha: two }, 'Delete Commit');
+  assert.deepEqual(offered, [both, 'From topic only', 'Revert instead']);
+  assert.match(asked.message, /Delete "two" from topic and origin\/topic/);
+  assert.deepEqual(asked.buttons, ['Delete Commit', 'Delete, Keep Changes']);
+  assert.deepEqual([log(), there()], [['one', 'base'], ['one', 'base']]);
+  assert.equal(g('rev-parse', 'HEAD'), g('rev-parse', 'origin/topic'));
+  assert.equal(g('status', '--porcelain'), 'M a.txt');
+  g('reset', '-q', '--keep', two); g('push', '-q', 'origin', 'topic');
+  await act(both, { sha: two }, 'Delete Commit', 'Undo');
+  await until(() => shown.some((message) => message.startsWith('Undone')));
+  assert.deepEqual([log(), there()], [['two', 'one', 'base'], ['two', 'one', 'base']]);
+});
+
+test('"only" leaves the remote alone, and closing the list changes nothing', async (t) => {
+  const { act, there, two, log } = startShared(t);
+  await act(undefined, { sha: two }, 'Delete Commit');
+  assert.deepEqual(log(), ['two', 'one', 'base']);
+  await act('From topic only', { sha: two }, 'Delete Commit');
+  assert.deepEqual([log(), there()], [['one', 'base'], ['two', 'one', 'base']]);
+});
+
+test('commits that are not pushed yet stay on this computer when an older one is deleted in both places', async (t) => {
+  const { g, commit, act, there, one, log } = startShared(t);
+  commit('three.txt', '3\n', 'three');
+  await act(both, { sha: one }, 'Delete Commit');
+  assert.deepEqual([log(), there()], [['three', 'two', 'base'], ['two', 'base']]);
+  assert.equal(g('rev-list', '--count', 'origin/topic..topic'), '1');
+  assert.equal(g('rev-list', '--count', 'topic..origin/topic'), '0');
+  assert.equal(g('branch', '--show-current'), 'topic');
+});
+
+test('changes can stay here while the commit goes in both places', async (t) => {
+  const { g, act, there, two, log } = startShared(t);
+  await act(both, { sha: two }, 'Delete, Keep Changes');
+  assert.deepEqual([log(), there(), g('status', '--porcelain')], [['one', 'base'], ['one', 'base'], 'A  two.txt']);
+});
+
+test('nothing is deleted anywhere when somebody pushed in the meantime, or the remote refuses', async (t) => {
+  const { repo, g, act, bare, there, one, two, log } = startShared(t);
+  const { explain } = require('../src/errors');
+  const newer = bare.g('commit-tree', `${two}^{tree}`, '-p', two, '-m', 'their work');
+  bare.g('update-ref', 'refs/heads/topic', newer);
+  await assert.rejects(act(both, { sha: two }, 'Delete Commit'), (error) => /Someone pushed/.test(explain(error, { name: 'deleteCommit' }).title));
+  assert.deepEqual([log(), there()[0]], [['two', 'one', 'base'], 'their work']);
+  g('fetch', '-q');
+  await act('From topic only', { sha: one });
+  assert.deepEqual(offered, ['From topic only', 'Revert instead'], 'our copy knows of their work now');
+  bare.g('update-ref', 'refs/heads/topic', two); g('fetch', '-q');
+  bare.g('config', 'receive.denyNonFastForwards', 'true');
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'not committed\n');
+  await assert.rejects(act(both, { sha: two }, 'Delete Commit'), (error) => /remote refused/.test(explain(error, { name: 'deleteCommit' }).title));
+  assert.deepEqual([log(), there(), g('status', '--porcelain'), g('stash', 'list')], [['two', 'one', 'base'], ['two', 'one', 'base'], 'M a.txt', '']);
+});
+
+test('on a main branch the safe choice comes first', async (t) => {
+  const { g, commit, act } = startShared(t);
+  g('checkout', '-q', 'main'); const sha = commit('m.txt', 'm\n', 'main work'); g('push', '-q', 'origin', 'main');
+  await act(undefined, { sha });
+  assert.deepEqual(offered, ['Revert instead', 'From main and origin/main', 'From main only']);
+});
+
+test('the newest commit of another branch can be deleted while you stay on yours', async (t) => {
+  const { g, write, act, there, two, log } = startShared(t);
+  const ref = 'refs/heads/topic';
+  g('checkout', '-q', 'main'); write('a.txt', 'not committed\n');
+  const same = () => assert.deepEqual([g('branch', '--show-current'), g('status', '--porcelain'), g('worktree', 'list').split('\n').length], ['main', 'M a.txt', 1]);
+  await act('Revert instead', { sha: two, ref });
+  assert.deepEqual([log('topic')[0], log('main')], ['Revert "two"', ['base']]); same();
+  g('update-ref', ref, two);
+  await act(both, { sha: two, ref }, 'Delete Commit');
+  assert.deepEqual(asked.buttons, ['Delete Commit']);
+  assert.deepEqual([log('topic'), there()], [['one', 'base'], ['one', 'base']]); same();
+  await assert.rejects(act('From', { sha: g('rev-parse', 'main'), ref }, 'Delete Commit'), /newest commit of topic/);
+  g('update-ref', ref, two);
+  await act('From topic only', { sha: two, ref }, 'Delete Commit', 'Undo');
+  await until(() => shown.some((message) => message.startsWith('Undone')));
+  assert.equal(g('rev-parse', 'topic'), two); same();
+});
+
+test('a branch that is open in another folder gets its files along', async (t) => {
+  const { repo, g, act, two } = startShared(t);
+  const other = `${repo}-topic`;
+  t.after(() => fs.rmSync(other, { recursive: true, force: true }));
+  g('checkout', '-q', 'main'); g('worktree', 'add', '-q', other, 'topic');
+  fs.writeFileSync(path.join(other, 'one.txt'), 'mine\n');
+  await act('From topic only', { sha: two, ref: 'refs/heads/topic' }, 'Delete Commit');
+  assert.deepEqual([fs.existsSync(path.join(other, 'two.txt')), fs.readFileSync(path.join(other, 'one.txt'), 'utf8')], [false, 'mine\n']);
 });

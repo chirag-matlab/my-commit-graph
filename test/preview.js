@@ -39,11 +39,11 @@ const THEMES = {
     'diffEditor-insertedLineBackground': '#9bb95533', 'diffEditor-removedLineBackground': '#ff000033', 'charts-green': '#388a34', 'charts-orange': '#d18616' }],
   hc: ['vscode-high-contrast', { 'editor-background': '#000000', foreground: '#ffffff', descriptionForeground: '#ffffffb3', 'panel-border': '#6fc3df', focusBorder: '#f38518', contrastBorder: '#6fc3df', contrastActiveBorder: '#f38518',
     'menu-background': '#000000', 'menu-foreground': '#ffffff', 'menu-border': '#6fc3df', 'editorWidget-background': '#0c141f', 'editorHoverWidget-background': '#0c141f', 'editorHoverWidget-border': '#6fc3df',
-    'input-background': '#000000', 'input-foreground': '#ffffff', 'dropdown-background': '#000000', 'dropdown-foreground': '#ffffff', 'badge-background': '#000000', 'badge-foreground': '#ffffff', 'button-foreground': '#ffffff', 'textLink-foreground': '#21a6ff',
+    'input-background': '#000000', 'input-foreground': '#ffffff', 'dropdown-background': '#000000', 'dropdown-foreground': '#ffffff', 'badge-background': '#000000', 'badge-foreground': '#ffffff', 'button-background': '#000000', 'button-foreground': '#ffffff', 'textLink-foreground': '#21a6ff',
     'gitDecoration-addedResourceForeground': '#a1e3ad', 'gitDecoration-deletedResourceForeground': '#c74e39', 'gitDecoration-modifiedResourceForeground': '#e2c08d' }],
   'hc-light': ['vscode-high-contrast-light vscode-high-contrast', { 'editor-background': '#ffffff', foreground: '#292929', descriptionForeground: '#292929b3', 'panel-border': '#0f4a85', focusBorder: '#006bbd', contrastBorder: '#0f4a85', contrastActiveBorder: '#006bbd',
     'menu-background': '#ffffff', 'menu-foreground': '#292929', 'menu-border': '#0f4a85', 'editorWidget-background': '#ffffff', 'editorHoverWidget-background': '#ffffff', 'editorHoverWidget-border': '#0f4a85',
-    'input-background': '#ffffff', 'input-foreground': '#292929', 'dropdown-background': '#ffffff', 'dropdown-foreground': '#292929', 'badge-background': '#0f4a85', 'badge-foreground': '#ffffff', 'button-foreground': '#ffffff', 'textLink-foreground': '#0f4a85',
+    'input-background': '#ffffff', 'input-foreground': '#292929', 'dropdown-background': '#ffffff', 'dropdown-foreground': '#292929', 'badge-background': '#0f4a85', 'badge-foreground': '#ffffff', 'button-background': '#0f4a85', 'button-foreground': '#ffffff', 'textLink-foreground': '#0f4a85',
     'gitDecoration-addedResourceForeground': '#374e06', 'gitDecoration-deletedResourceForeground': '#ad0707', 'gitDecoration-modifiedResourceForeground': '#895503' }],
 };
 

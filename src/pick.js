@@ -30,24 +30,42 @@ async function pickOnto(repo, shas, branch) {
   const args = await pickArguments(repo, shas, branch);
   if (!args) return { status: 'already' };
   const before = await tipOf(repo, branch);
-  const own = await folderOf(repo, branch);
   const result = async (picked) => {
     const after = await tipOf(repo, branch);
     return { ...picked, ...(picked.status === 'done' && before === after && { status: 'already' }), before, after };
   };
-  if (own) return await result(await tryPick(own, args));
+  return result(await inBranch(repo, branch, (folder, options) => tryPick(folder, args, options)));
+}
 
+/** Work on a branch where it is open, or else in a temporary folder, so that the user stays on their own branch. */
+async function inBranch(repo, branch, work) {
+  const own = await folderOf(repo, branch);
+  if (own) return work(own, []);
   const parent = await fs.mkdtemp(path.join(os.tmpdir(), 'commit-graph-pick-'));
   const folder = path.join(parent, 'files');
   const noHooks = ['-c', 'core.hooksPath=/dev/null']; // the temporary folder has none of the project's tools
   try {
     await git.run(repo, [...noHooks, 'worktree', 'add', '--quiet', folder, branch.replace('refs/heads/', '')]);
-    return await result(await tryPick(folder, args, noHooks));
+    return await work(folder, noHooks);
   } finally {
     await git.run(repo, ['worktree', 'remove', '--force', folder]).catch(() => {}); // it may not have been made
     await fs.rm(parent, { recursive: true, force: true });
     await git.run(repo, ['worktree', 'prune', '--expire', 'now']).catch(() => {});
   }
+}
+
+/** Add the opposite of a commit to a branch. When it does not fit, the branch is left as it was. */
+async function revertOn(repo, sha, branch) {
+  const before = await tipOf(repo, branch);
+  await inBranch(repo, branch, async (folder, options) => {
+    try {
+      await git.run(folder, [...options, 'revert', '--no-edit', sha]);
+    } catch (error) {
+      await git.run(folder, ['revert', '--abort']).catch(() => {}); // it may not have started
+      throw error;
+    }
+  });
+  return { before, after: await tipOf(repo, branch) };
 }
 
 /** A commit whose changes are all there already is skipped. */
@@ -90,4 +108,4 @@ async function recentPicks(repo) {
   return [...last].sort((a, b) => b[1] - a[1]).map(([name]) => `refs/heads/${name}`);
 }
 
-module.exports = { recentPicks, pickOnto, undoPick, pickArguments, folderOf };
+module.exports = { recentPicks, pickOnto, revertOn, tipOf, undoPick, pickArguments, folderOf };

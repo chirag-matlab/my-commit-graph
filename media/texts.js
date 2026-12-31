@@ -71,6 +71,7 @@ const MENU = {
   pickOntoBranch: { text: 'Adds a copy of this commit to another branch.', note: 'You choose the branch and confirm. You stay on your branch.' },
   revert: { text: 'Adds a new commit that undoes this one.', note: 'You confirm first. The old commit stays in the history.' },
   deleteCommit: { text: 'Takes this commit and its changes out of your branch. Newer commits get new IDs.', note: 'You confirm first, and can undo it.' },
+  deleteElsewhere: { text: 'Takes the newest commit out of that branch. You stay on your branch, and your files do not change.', note: 'You confirm first, and can undo it.' },
   rebase: { text: 'Moves the commits of your branch on top of this one. Their IDs change.', note: 'You confirm first.' },
   reset: { text: 'Moves your branch to this commit. Newer commits leave the branch.', note: 'You choose what happens to your files, and confirm.' },
   stashSave: { text: 'Puts all your changes aside, and gives you clean files.', note: 'You can apply them again later.' },

@@ -3,16 +3,29 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const git = require('./git');
+const { folderOf, tipOf, undoPick } = require('./pick');
 const { isRebasing, isStopped } = require('./unfinished');
 
 const revertInstead = (sha) => ({ label: 'Revert Instead', name: 'revert', sha });
 const problem = (title, text, fix) => Object.assign(new Error(title), { text, fix });
 
-/** What deleting a commit from the branch you are on would do. It throws, and says why, when that is not possible. */
-async function planDelete(repo, sha) {
+/** The branch you are on, or another local one: { branch, full, before, isOther }. */
+async function branchFor(repo, sha, other) {
+  if (other) {
+    const before = await tipOf(repo, other.full);
+    if (before !== sha) throw new Error(`Only the newest commit of ${other.name} can be deleted from here. Check out ${other.name} to delete an older one.`);
+    return { branch: other.name, full: other.full, before, isOther: true };
+  }
   const { branch, sha: before } = await git.getHead(repo);
   if (!branch) throw new Error('Check out a branch first. You can only delete a commit from the branch you are on.');
   if (await isStopped(repo)) throw new Error('Finish or cancel the merge, rebase or cherry-pick first.');
+  return { branch, full: `refs/heads/${branch}`, before, isOther: false };
+}
+
+/** What deleting a commit would do. other: a local branch you are not on. It throws, and says why, when it is not possible. */
+async function planDelete(repo, sha, other) {
+  const place = await branchFor(repo, sha, other);
+  const { branch, before } = place;
   const isInBranch = await git.run(repo, ['merge-base', '--is-ancestor', sha, before]).then(() => true, () => false);
   if (!isInBranch) throw new Error(`This commit is not in ${branch}, the branch you are on.`);
   const count = async (...args) => Number(await git.run(repo, ['rev-list', '--count', ...args, `${sha}..${before}`, '--']));
@@ -26,7 +39,40 @@ async function planDelete(repo, sha) {
   if (parents > 1) throw new Error('A merge commit cannot be deleted here.');
   // Git would make a newer merge again, and lose what was changed by hand in it.
   if (merges) throw problem('A newer merge commit is built on this one, so it cannot be deleted.', 'Nothing was changed. Revert undoes it with a new commit.', revertInstead(sha));
-  return { branch, before, newer, subject: subject.trim(), remotes: remotes.split('\n').filter((name) => name && !name.startsWith('refs/')) };
+  return { ...place, newer, subject: subject.trim(), remotes: remotes.split('\n').filter((name) => name && !name.startsWith('refs/')) };
+}
+
+/**
+ * How the remote copy of the branch takes part, or null when it does not have the commit.
+ * remote: { remote, from, tip } from remoteOf. unpushed: commits that only the local branch has. canFollow: it has no commits that are missing here.
+ */
+async function planRemote(repo, sha, plan, remote) {
+  const was = remote && (await git.run(repo, ['rev-parse', '-q', '--verify', remote.tip], { okCodes: [0, 1] })).trim();
+  const isIn = (older, newer) => git.run(repo, ['merge-base', '--is-ancestor', older, newer]).then(() => true, () => false);
+  if (!was || !(await isIn(sha, was))) return null;
+  const unpushed = Number(await git.run(repo, ['rev-list', '--count', `${was}..${plan.before}`, '--']));
+  return { ...remote, name: remote.tip.replace('refs/remotes/', ''), was, unpushed, canFollow: await isIn(was, plan.before) };
+}
+
+/** Move the remote copy of a branch, but only when it still is where we last saw it. Nobody's new work is lost. */
+const moveRemote = (push, { remote, from }, expected, to) => push(['push', `--force-with-lease=${from}:${expected}`, remote, `${to}:${from}`]);
+
+/**
+ * Delete in a branch that you are not on, or here and on the remote. The remote goes first, so that nothing changes here when it refuses.
+ * shared: what planRemote found, when the remote follows. push(args) runs Git for a remote. keepingWork(folder, work) puts open changes aside.
+ */
+async function deleteInPlaces(repo, sha, plan, { shared, keepsFiles, push, keepingWork }) {
+  const after = sha === plan.before ? (await git.run(repo, ['rev-parse', `${sha}^`])).trim() : await tipWithout(repo, sha, plan.before);
+  // The commits that were not pushed yet stay on top, and only here.
+  const now = shared && (await git.run(repo, ['rev-parse', `${after}~${shared.unpushed}`])).trim();
+  await expectSame(repo, plan);
+  const move = async () => {
+    if (shared) await moveRemote(push, shared, shared.was, now);
+    await undoPick(repo, plan.full, after, plan.before, keepsFiles); // it moves the branch and its files
+  };
+  const folder = await folderOf(repo, plan.full);
+  await (folder && !keepsFiles ? keepingWork(folder, move) : move());
+  return { before: plan.before, after, shared: shared && { ...shared, now } };
 }
 
 /** Put the newer commits on top of the one before it. When they do not fit, everything goes back to how it was. */
@@ -59,8 +105,8 @@ async function tipWithout(repo, sha, tip) {
   }
 }
 
-async function expectSame(repo, { branch, before }) {
-  const now = await git.getHead(repo);
+async function expectSame(repo, { branch, full, before, isOther }) {
+  const now = isOther ? { branch, sha: await tipOf(repo, full) } : await git.getHead(repo);
   if (now.branch !== branch || now.sha !== before) throw new Error('Your branch changed in the meantime, so nothing was deleted. Try again.');
 }
 
@@ -77,4 +123,4 @@ async function rebaseWithout(repo, sha, options = []) {
   }
 }
 
-module.exports = { planDelete, deleteCommit, deleteKeepingChanges };
+module.exports = { planDelete, planRemote, moveRemote, deleteInPlaces, deleteCommit, deleteKeepingChanges };

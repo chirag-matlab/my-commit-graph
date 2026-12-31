@@ -47,6 +47,24 @@ test('it also goes there when the commit was pushed, and so stays in the graph',
   assert.deepEqual(changesOf(before, after, { name: 'deleteCommit', sha: 'b' }).trip, { from: 'b', to: ['WIP'], text: 'two', count: 1 });
 });
 
+test('each action has its own animation', () => {
+  const kindOf = (before, after, action) => changesOf(before, after, action).kind;
+  const two = graph([row('b', 'two'), row('a', 'one')]);
+  assert.equal(kindOf(two, graph([row('b2', 'two'), row('b', 'two'), row('a', 'one')]), { name: 'pickOnto', shas: ['b'] }), 'copy');
+  assert.equal(kindOf(two, graph([row('x', 'Revert "two"'), row('b', 'two'), row('a', 'one')]), { name: 'revert', sha: 'b' }), 'revert');
+  assert.equal(kindOf(two, graph([row('a', 'one')]), { name: 'deleteCommit', sha: 'b' }), 'delete');
+  assert.equal(kindOf(two, graph([work(1), row('a', 'one')]), { name: 'deleteCommit', sha: 'b' }), 'keep');
+  assert.equal(kindOf(graph([row('b', 'two', 'waits'), row('a', 'one')]), two, { name: 'pull' }), 'pull');
+  assert.equal(kindOf(two, two, { name: 'undo' }), '');
+});
+
+test('a push names the commits that went to the remote, from the oldest to the newest', () => {
+  const rows = [['d', 'c'], ['x', 'a'], ['c', 'b'], ['b', 'a'], ['a']].map(([sha, ...parents]) => ({ ...row(sha), parents }));
+  const refs = (sha) => [{ full: 'main', sha: 'd', kind: 'branch' }, { full: 'origin/main', sha, kind: 'remote' }];
+  const found = changesOf({ rows, refs: refs('a') }, { rows, refs: refs('d') }, { name: 'push' });
+  assert.deepEqual([found.kind, found.pushed], ['push', ['b', 'c', 'd']]);
+});
+
 test('commits that only fall off the end of the page are not deleted', () => {
   assert.deepEqual(changesOf(graph([row('b'), row('a')]), graph([row('c'), row('b')]), { name: 'pull' }).removed, []);
 });

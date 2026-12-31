@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0
+
+- **Every action has its own animation:** a cherry-pick draws an arrow from the old commit to the new one and types its message. A push stamps each commit that reached the remote. A revert carries the changed lines over and turns them around. Pull, delete, and delete and keep changes have their own too. A click or a scroll ends them, and nothing moves when Reduce Motion is on.
+- **Delete a commit here and on the remote:** when a commit was pushed already, you choose: from both, from your branch only, or revert instead. It stops when somebody pushed in the meantime, and **Undo** brings the commit back in both places.
+- **Delete a commit from another branch:** right-click the newest commit of a branch, such as one you just cherry-picked. You stay on your branch, and your files do not change.
+- **The graph stays where it is:** lines keep their place and color when commits come and go.
+- **A new look** for buttons, search boxes and lists.
+
 ## 1.4.1
 
 - The movement after an action is no longer cut off by a refresh that follows it.
